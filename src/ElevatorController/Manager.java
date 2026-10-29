@@ -21,7 +21,10 @@ public class Manager {
         frame.add(gui);
         frame.setVisible(true);
 
-        runGridDemo();
+        //Hook the GUI up to the simulator through the API and start it:
+        Simulator sim = new Simulator(gui);
+        gui.setApi(sim);
+        sim.start();
     }
 
     /**
