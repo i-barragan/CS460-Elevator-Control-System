@@ -3,6 +3,13 @@ import java.awt.*;
 import javax.swing.*;
 
 public class CommandCenter extends JPanel {
+    //Building map on the left (other classes use this to move elevators / open doors):
+    private final ElevatorGridPanel elevatorGrid = new ElevatorGridPanel();
+
+    public ElevatorGridPanel getElevatorGrid() {
+        return elevatorGrid;
+    }
+
     public CommandCenter() {
         //Layout:
         this.setLayout(new GridBagLayout());
@@ -26,9 +33,8 @@ public class CommandCenter extends JPanel {
         topBar.add(titleLabel);
         this.add(topBar, gbc);
 
-        //Left Panel:
-        JPanel leftPanel = new JPanel();
-        leftPanel.setBackground(new Color(190, 190, 190));
+        //Left Panel (floor grid with elevators):
+        JPanel leftPanel = elevatorGrid;
         leftPanel.setPreferredSize(new Dimension(0, 0));
         gbc.gridx = 0;
         gbc.gridy = 1;
@@ -44,7 +50,7 @@ public class CommandCenter extends JPanel {
         rightPanel.setPreferredSize(new Dimension(0, 0));
         gbc.gridx = 1;
         gbc.gridy = 1;
-        gbc.gridwidth = 1;   
+        gbc.gridwidth = 1;
         gbc.weightx = 0.5;
         gbc.weighty = 0.95;
         gbc.insets = new Insets(0,25,20,20);
@@ -70,6 +76,14 @@ public class CommandCenter extends JPanel {
             powerBtn.setPreferredSize(new Dimension(100, 40));
             powerBtn.setBackground(Color.DARK_GRAY);
             powerBtn.setForeground(Color.WHITE);
+            final int elevatorNum = i; //lambdas need a final copy of i
+            powerBtn.addActionListener(e -> {
+                //Toggle "selected" means the user switched it OFF
+                boolean on = !powerBtn.isSelected();
+                powerBtn.setText(on ? "ON" : "OFF");
+                elevatorGrid.setPowered(elevatorNum, on);
+                System.out.println("[CommandCenter] Elevator " + elevatorNum + " turned " + (on ? "ON" : "OFF"));
+            });
             rightPanel.add(powerBtn, innerGbc);
         }
         //Fire Controls:
@@ -82,6 +96,8 @@ public class CommandCenter extends JPanel {
         testAlarmBtn.setBackground(Color.RED);
         testAlarmBtn.setForeground(Color.WHITE);
         testAlarmBtn.setPreferredSize(new Dimension(150,50));
+        testAlarmBtn.addActionListener(e ->
+                System.out.println("[CommandCenter] TEST ALARM pressed"));
         rightPanel.add(testAlarmBtn, innerGbc);
         //Reset Fire Button:
         innerGbc.gridx = 1;
@@ -89,6 +105,8 @@ public class CommandCenter extends JPanel {
         resetFireBtn.setBackground(Color.DARK_GRAY);
         resetFireBtn.setForeground(Color.WHITE);
         resetFireBtn.setPreferredSize(new Dimension(150, 50));
+        resetFireBtn.addActionListener(e ->
+                System.out.println("[CommandCenter] RESET FIRE pressed"));
         rightPanel.add(resetFireBtn, innerGbc);
         this.add(rightPanel, gbc);
     }

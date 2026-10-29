@@ -20,5 +20,31 @@ public class Manager {
         frame.setLocationRelativeTo(null);
         frame.add(gui);
         frame.setVisible(true);
+
+        runGridDemo();
+    }
+
+    /**
+     * Quick demo of the floor grid: every 1.5s a random elevator either
+     * teleports to a random floor (doors closed) or opens its doors and goes idle.
+     * Remove this once the real simulator / API is driving the elevators.
+     */
+    private void runGridDemo() {
+        ElevatorGridPanel grid = gui.getElevatorGrid();
+        java.util.Random rand = new java.util.Random();
+        Timer demoTimer = new Timer(1500, e -> {
+            int elevator = rand.nextInt(ElevatorGridPanel.NUM_ELEVATORS) + 1;
+            ElevatorCar car = grid.getCar(elevator);
+            if (!car.isPoweredOn()) return; //turned-off elevators don't move
+            if (car.isDoorsOpen() || rand.nextBoolean()) {
+                int floor = rand.nextInt(ElevatorGridPanel.NUM_FLOORS) + 1;
+                grid.setDoorsOpen(elevator, false);
+                grid.moveElevator(elevator, floor);
+            } else {
+                grid.setDirection(elevator, ElevatorCar.Direction.IDLE);
+                grid.setDoorsOpen(elevator, true);
+            }
+        });
+        demoTimer.start();
     }
 }
