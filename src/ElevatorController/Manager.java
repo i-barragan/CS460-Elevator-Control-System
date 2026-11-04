@@ -1,50 +1,146 @@
-package src;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.util.Objects;
+import java.util.Random;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import javax.swing.*;
-public class Manager {
+
+public class Manager implements AutoCloseable {
+    private static final int[] STATUS_TOPICS = {
+        ElevatorMessages.FLOOR, ElevatorMessages.DOORS,
+        ElevatorMessages.DIRECTION, ElevatorMessages.POWER
+    };
+
+    private final SoftwareBus bus;
+    private final CommandCenter gui;
+    private final ScheduledExecutorService busWorker;
+    private UUID id;
     private JFrame frame;
-    private CommandCenter gui;
+    private Timer demoTimer;
+
     public Manager() {
-        //Fix so I can color buttons:
-        try {
-            UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName());
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        this.frame = new JFrame("Elevator Controller");
-        this.gui = new CommandCenter();
+        this(new SoftwareBus());
     }
-    public void runTest() {
-        // Display:
-        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE); // Closes app on X
+
+    public Manager(SoftwareBus bus) {
+        this.bus = Objects.requireNonNull(bus);
+        busWorker = Executors.newSingleThreadScheduledExecutor(task -> {
+            Thread thread = new Thread(task, "elevator-controller-bus");
+            thread.setDaemon(true);
+            return thread;
+        });
+        gui = new CommandCenter(
+            (elevator, on) -> publish(ElevatorMessages.POWER_COMMAND, elevator, on ? 1 : 0),
+            active -> publish(ElevatorMessages.FIRE_COMMAND, 0, active ? 1 : 0)
+        );
+        busWorker.execute(() -> {
+            id = bus.register();
+            for (int topic : STATUS_TOPICS) {
+                for (int elevator = 1; elevator <= ElevatorGridPanel.NUM_ELEVATORS; elevator++) {
+                    bus.subscribe(id, topic, elevator);
+                }
+            }
+            busWorker.scheduleWithFixedDelay(this::receiveMessages, 0, 50, TimeUnit.MILLISECONDS);
+        });
+    }
+
+    public void run() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(this::run);
+            return;
+        }
+        if (frame != null) return;
+        frame = new JFrame("Elevator Controller");
+        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        frame.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent event) {
+                close();
+            }
+        });
         frame.setSize(1920, 1080);
         frame.setLocationRelativeTo(null);
         frame.add(gui);
         frame.setVisible(true);
-
-        runGridDemo();
     }
 
-    /**
-     * Quick demo of the floor grid: every 1.5s a random elevator either
-     * teleports to a random floor (doors closed) or opens its doors and goes idle.
-     * Remove this once the real simulator / API is driving the elevators.
-     */
-    private void runGridDemo() {
+    public void runTest() {
+        if (!SwingUtilities.isEventDispatchThread()) {
+            SwingUtilities.invokeLater(this::runTest);
+            return;
+        }
+        run();
+        if (demoTimer != null) return;
         ElevatorGridPanel grid = gui.getElevatorGrid();
-        java.util.Random rand = new java.util.Random();
-        Timer demoTimer = new Timer(1500, e -> {
-            int elevator = rand.nextInt(ElevatorGridPanel.NUM_ELEVATORS) + 1;
+        Random random = new Random();
+        demoTimer = new Timer(1500, event -> {
+            int elevator = random.nextInt(ElevatorGridPanel.NUM_ELEVATORS) + 1;
             ElevatorCar car = grid.getCar(elevator);
-            if (!car.isPoweredOn()) return; //turned-off elevators don't move
-            if (car.isDoorsOpen() || rand.nextBoolean()) {
-                int floor = rand.nextInt(ElevatorGridPanel.NUM_FLOORS) + 1;
+            if (!car.isPoweredOn()) return;
+            if (car.isDoorsOpen() || random.nextBoolean()) {
                 grid.setDoorsOpen(elevator, false);
-                grid.moveElevator(elevator, floor);
+                grid.moveElevator(elevator, random.nextInt(ElevatorGridPanel.NUM_FLOORS) + 1);
             } else {
                 grid.setDirection(elevator, ElevatorCar.Direction.IDLE);
                 grid.setDoorsOpen(elevator, true);
             }
         });
         demoTimer.start();
+    }
+
+    private void publish(int topic, int subtopic, int body) {
+        busWorker.execute(() -> bus.publish(id, new Message(topic, subtopic, body)));
+    }
+
+    private void receiveMessages() {
+        for (int topic : STATUS_TOPICS) {
+            for (int elevator = 1; elevator <= ElevatorGridPanel.NUM_ELEVATORS; elevator++) {
+                for (int count = 0; count < 32; count++) {
+                    Message message = bus.getMsg(id, topic, elevator);
+                    if (message == null) break;
+                    updateElevator(message);
+                }
+            }
+        }
+    }
+
+    private void updateElevator(Message message) {
+        ElevatorGridPanel grid = gui.getElevatorGrid();
+        int elevator = message.subtopic();
+        int value = message.body();
+        switch (message.topic()) {
+            case ElevatorMessages.FLOOR -> {
+                if (value >= 1 && value <= ElevatorGridPanel.NUM_FLOORS) {
+                    grid.moveElevator(elevator, value);
+                }
+            }
+            case ElevatorMessages.DOORS -> {
+                if (value == 0 || value == 1) grid.setDoorsOpen(elevator, value == 1);
+            }
+            case ElevatorMessages.DIRECTION -> {
+                ElevatorCar.Direction direction = switch (value) {
+                    case -1 -> ElevatorCar.Direction.DOWN;
+                    case 0 -> ElevatorCar.Direction.IDLE;
+                    case 1 -> ElevatorCar.Direction.UP;
+                    default -> null;
+                };
+                if (direction != null) grid.setDirection(elevator, direction);
+            }
+            case ElevatorMessages.POWER -> {
+                if (value == 0 || value == 1) gui.setPowered(elevator, value == 1);
+            }
+        }
+    }
+
+    @Override
+    public void close() {
+        busWorker.shutdownNow();
+        SwingUtilities.invokeLater(() -> {
+            if (demoTimer != null) demoTimer.stop();
+            if (frame != null && frame.isDisplayable()) frame.dispose();
+        });
     }
 }

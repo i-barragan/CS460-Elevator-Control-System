@@ -1,10 +1,29 @@
-package src;
+import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
+
 public class Main {
     public static void main(String[] args) {
-        //Set up Manager:
-        Manager appManager = new Manager();
-
-        //Tell the Manager to run tests:
-        appManager.runTest();
+        boolean demo = args.length == 1 && args[0].equals("--demo");
+        if (args.length != 0 && args.length != 2 && !demo) {
+            throw new IllegalArgumentException("Usage: Main [router-host router-port | --demo]");
+        }
+        SoftwareBus bus;
+        if (args.length == 2) {
+            int port = Integer.parseInt(args[1]);
+            if (port < 1 || port > 65535) throw new IllegalArgumentException("Invalid router port: " + port);
+            bus = new SoftwareBus(args[0], port);
+        } else {
+            bus = new SoftwareBus();
+        }
+        SwingUtilities.invokeLater(() -> {
+            try {
+                UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName());
+            } catch (Exception exception) {
+                exception.printStackTrace();
+            }
+            Manager manager = new Manager(bus);
+            if (demo) manager.runTest();
+            else manager.run();
+        });
     }
 }
