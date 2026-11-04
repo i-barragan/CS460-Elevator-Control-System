@@ -1,16 +1,22 @@
-package src;
 import java.awt.*;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import javax.swing.*;
 
 public class CommandCenter extends JPanel {
     //Building map on the left (other classes use this to move elevators / open doors):
     private final ElevatorGridPanel elevatorGrid = new ElevatorGridPanel();
+    private final JToggleButton[] powerButtons = new JToggleButton[ElevatorGridPanel.NUM_ELEVATORS + 1];
 
     public ElevatorGridPanel getElevatorGrid() {
         return elevatorGrid;
     }
 
     public CommandCenter() {
+        this((elevator, on) -> {}, active -> {});
+    }
+
+    public CommandCenter(BiConsumer<Integer, Boolean> powerCommand, Consumer<Boolean> fireCommand) {
         //Layout:
         this.setLayout(new GridBagLayout());
         this.setBackground(new Color(45, 45, 45));
@@ -60,7 +66,7 @@ public class CommandCenter extends JPanel {
         innerGbc.insets = new Insets(20,15,20,15);
         innerGbc.fill = GridBagConstraints.NONE;
         //Loop to generate Elevator buttons:
-        for(int i = 1; i <= 4; i++){
+        for(int i = 1; i <= ElevatorGridPanel.NUM_ELEVATORS; i++){
             innerGbc.gridy = i;
             //Elevator Label:
             innerGbc.gridx = 0;
@@ -73,6 +79,7 @@ public class CommandCenter extends JPanel {
             innerGbc.gridx = 1;
             innerGbc.anchor = GridBagConstraints.EAST;
             JToggleButton powerBtn = new JToggleButton("ON");
+            powerButtons[i] = powerBtn;
             powerBtn.setPreferredSize(new Dimension(100, 40));
             powerBtn.setBackground(Color.DARK_GRAY);
             powerBtn.setForeground(Color.WHITE);
@@ -82,7 +89,7 @@ public class CommandCenter extends JPanel {
                 boolean on = !powerBtn.isSelected();
                 powerBtn.setText(on ? "ON" : "OFF");
                 elevatorGrid.setPowered(elevatorNum, on);
-                System.out.println("[CommandCenter] Elevator " + elevatorNum + " turned " + (on ? "ON" : "OFF"));
+                powerCommand.accept(elevatorNum, on);
             });
             rightPanel.add(powerBtn, innerGbc);
         }
@@ -97,7 +104,7 @@ public class CommandCenter extends JPanel {
         testAlarmBtn.setForeground(Color.WHITE);
         testAlarmBtn.setPreferredSize(new Dimension(150,50));
         testAlarmBtn.addActionListener(e ->
-                System.out.println("[CommandCenter] TEST ALARM pressed"));
+                fireCommand.accept(true));
         rightPanel.add(testAlarmBtn, innerGbc);
         //Reset Fire Button:
         innerGbc.gridx = 1;
@@ -106,8 +113,19 @@ public class CommandCenter extends JPanel {
         resetFireBtn.setForeground(Color.WHITE);
         resetFireBtn.setPreferredSize(new Dimension(150, 50));
         resetFireBtn.addActionListener(e ->
-                System.out.println("[CommandCenter] RESET FIRE pressed"));
+                fireCommand.accept(false));
         rightPanel.add(resetFireBtn, innerGbc);
         this.add(rightPanel, gbc);
+    }
+
+    public void setPowered(int elevator, boolean on) {
+        elevatorGrid.getCar(elevator);
+        Runnable update = () -> {
+            powerButtons[elevator].setSelected(!on);
+            powerButtons[elevator].setText(on ? "ON" : "OFF");
+            elevatorGrid.setPowered(elevator, on);
+        };
+        if (SwingUtilities.isEventDispatchThread()) update.run();
+        else SwingUtilities.invokeLater(update);
     }
 }
