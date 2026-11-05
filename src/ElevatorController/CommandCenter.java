@@ -111,7 +111,7 @@ public class CommandCenter extends JPanel {
         JPanel buttons = new JPanel(new GridLayout(1, 3, 10, 0));
         buttons.setOpaque(false);
         buttons.add(commandButton("FIRE", ALERT, controller::activateFire));
-        buttons.add(commandButton("TEST ALARM", Color.RED, controller::testAlarm));
+        buttons.add(commandButton("TEST ALARM", Color.DARK_GRAY, controller::testAlarm));
         buttons.add(commandButton("Reset Fire", Color.DARK_GRAY, controller::resetFire));
         panel.add(buttons, BorderLayout.SOUTH);
         return panel;
