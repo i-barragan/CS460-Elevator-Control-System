@@ -1,130 +1,177 @@
 import java.awt.*;
-import java.util.function.BiConsumer;
-import java.util.function.Consumer;
+import java.util.Objects;
 import javax.swing.*;
 
 public class CommandCenter extends JPanel {
-    //Building map on the left (other classes use this to move elevators / open doors):
+    private static final Color BACKGROUND = new Color(45, 45, 45);
+    private static final Color PANEL = new Color(190, 190, 190);
+    private static final Color ALERT = new Color(185, 35, 35);
+    private static final Font HEADING = new Font("SansSerif", Font.BOLD, 22);
+    private static final Font STATUS = new Font("SansSerif", Font.BOLD, 15);
+
     private final ElevatorGridPanel elevatorGrid = new ElevatorGridPanel();
     private final JToggleButton[] powerButtons = new JToggleButton[ElevatorGridPanel.NUM_ELEVATORS + 1];
+    private final JLabel[] weightStatus = new JLabel[ElevatorGridPanel.NUM_ELEVATORS + 1];
+    private final JLabel[] doorStatus = new JLabel[ElevatorGridPanel.NUM_ELEVATORS + 1];
+    private final JLabel fireStatus = statusLabel("Fire: Unknown", "fire-status");
+
+    public CommandCenter(ElevatorController controller) {
+        Objects.requireNonNull(controller);
+        setLayout(new BorderLayout(0, 20));
+        setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
+        setBackground(BACKGROUND);
+
+        JPanel topBar = new JPanel();
+        topBar.setBackground(PANEL);
+        JLabel title = new JLabel("Elevator Controller", SwingConstants.CENTER);
+        title.setFont(new Font("SansSerif", Font.BOLD, 28));
+        topBar.add(title);
+        add(topBar, BorderLayout.NORTH);
+
+        JPanel content = new JPanel(new GridLayout(1, 2, 45, 0));
+        content.setOpaque(false);
+        content.add(elevatorGrid);
+        content.add(controlPanel(controller));
+        add(content, BorderLayout.CENTER);
+    }
 
     public ElevatorGridPanel getElevatorGrid() {
         return elevatorGrid;
     }
 
-    public CommandCenter() {
-        this((elevator, on) -> {}, active -> {});
+    private JPanel controlPanel(ElevatorController controller) {
+        JPanel panel = new JPanel(new BorderLayout(0, 24));
+        panel.setBackground(PANEL);
+        panel.setBorder(BorderFactory.createEmptyBorder(20, 25, 25, 25));
+        JPanel elevators = new JPanel(new GridLayout(ElevatorGridPanel.NUM_ELEVATORS, 1, 0, 12));
+        elevators.setOpaque(false);
+        for (int elevator = 1; elevator <= ElevatorGridPanel.NUM_ELEVATORS; elevator++) {
+            elevators.add(elevatorControls(elevator, controller));
+        }
+        panel.add(elevators, BorderLayout.CENTER);
+        panel.add(fireControls(controller), BorderLayout.SOUTH);
+        return panel;
     }
 
-    public CommandCenter(BiConsumer<Integer, Boolean> powerCommand, Consumer<Boolean> fireCommand) {
-        //Layout:
-        this.setLayout(new GridBagLayout());
-        this.setBackground(new Color(45, 45, 45));
-        GridBagConstraints gbc = new GridBagConstraints();
-        //Forces elements to fill grid cells
-        gbc.fill = GridBagConstraints.BOTH;
+    private JPanel elevatorControls(int elevator, ElevatorController controller) {
+        JPanel row = new JPanel(new GridBagLayout());
+        row.setOpaque(false);
+        GridBagConstraints layout = new GridBagConstraints();
+        layout.fill = GridBagConstraints.HORIZONTAL;
+        layout.weightx = 1;
+        layout.gridx = 0;
+        layout.gridy = 0;
 
-        //Top Bar:
-        JPanel topBar = new JPanel();
-        topBar.setBackground(new Color(190,190,190));
-        gbc.insets = new Insets(20, 20, 20, 20);
-        gbc.gridx = 0;
-        gbc.gridy = 0;
-        gbc.gridwidth = 2;
-        gbc.weightx = 1;
-        gbc.weighty = 0.05;
-        gbc.insets = new Insets(20,20,20,20);
-        JLabel titleLabel = new JLabel("Elevator Controller", SwingConstants.CENTER);
-        titleLabel.setFont(new Font("SansSerif", Font.BOLD, 28));
-        topBar.add(titleLabel);
-        this.add(topBar, gbc);
+        JPanel heading = new JPanel(new BorderLayout(15, 0));
+        heading.setOpaque(false);
+        JLabel label = new JLabel("Elevator " + elevator);
+        label.setFont(HEADING);
+        heading.add(label, BorderLayout.WEST);
+        JToggleButton power = new JToggleButton("ON");
+        power.setName("power-" + elevator);
+        power.setPreferredSize(new Dimension(100, 40));
+        power.setBackground(Color.DARK_GRAY);
+        power.setForeground(Color.WHITE);
+        power.addActionListener(event -> {
+            boolean on = !power.isSelected();
+            setPowered(elevator, on);
+            controller.setPowered(elevator, on);
+        });
+        powerButtons[elevator] = power;
+        heading.add(power, BorderLayout.EAST);
+        row.add(heading, layout);
 
-        //Left Panel (floor grid with elevators):
-        JPanel leftPanel = elevatorGrid;
-        leftPanel.setPreferredSize(new Dimension(0, 0));
-        gbc.gridx = 0;
-        gbc.gridy = 1;
-        gbc.gridwidth = 1;
-        gbc.weightx = 0.5;
-        gbc.weighty = 0.95;
-        gbc.insets = new Insets(0, 20, 20, 25);
-        this.add(leftPanel,gbc);
+        JPanel statuses = new JPanel(new GridLayout(1, 2, 12, 0));
+        statuses.setOpaque(false);
+        weightStatus[elevator] = statusLabel("Weight: Unknown", "weight-status-" + elevator);
+        doorStatus[elevator] = statusLabel("Door: Unknown", "door-status-" + elevator);
+        statuses.add(weightStatus[elevator]);
+        statuses.add(doorStatus[elevator]);
+        layout.gridy = 1;
+        layout.insets = new Insets(12, 0, 0, 0);
+        row.add(statuses, layout);
+        return row;
+    }
 
-        //Right Panel:
-        JPanel rightPanel = new JPanel();
-        rightPanel.setBackground(new Color(190, 190, 190));
-        rightPanel.setPreferredSize(new Dimension(0, 0));
-        gbc.gridx = 1;
-        gbc.gridy = 1;
-        gbc.gridwidth = 1;
-        gbc.weightx = 0.5;
-        gbc.weighty = 0.95;
-        gbc.insets = new Insets(0,25,20,20);
-        //Inner grid:
-        rightPanel.setLayout(new GridBagLayout());
-        GridBagConstraints innerGbc = new GridBagConstraints();
-        innerGbc.insets = new Insets(20,15,20,15);
-        innerGbc.fill = GridBagConstraints.NONE;
-        //Loop to generate Elevator buttons:
-        for(int i = 1; i <= ElevatorGridPanel.NUM_ELEVATORS; i++){
-            innerGbc.gridy = i;
-            //Elevator Label:
-            innerGbc.gridx = 0;
-            //Align text to left:
-            innerGbc.anchor = GridBagConstraints.WEST;
-            JLabel elevatorLabel = new JLabel("Elevator "+ i);
-            elevatorLabel.setFont(new Font("SansSerif", Font.BOLD,22));
-            rightPanel.add(elevatorLabel, innerGbc);
-            //On/Off button:
-            innerGbc.gridx = 1;
-            innerGbc.anchor = GridBagConstraints.EAST;
-            JToggleButton powerBtn = new JToggleButton("ON");
-            powerButtons[i] = powerBtn;
-            powerBtn.setPreferredSize(new Dimension(100, 40));
-            powerBtn.setBackground(Color.DARK_GRAY);
-            powerBtn.setForeground(Color.WHITE);
-            final int elevatorNum = i; //lambdas need a final copy of i
-            powerBtn.addActionListener(e -> {
-                //Toggle "selected" means the user switched it OFF
-                boolean on = !powerBtn.isSelected();
-                powerBtn.setText(on ? "ON" : "OFF");
-                elevatorGrid.setPowered(elevatorNum, on);
-                powerCommand.accept(elevatorNum, on);
-            });
-            rightPanel.add(powerBtn, innerGbc);
-        }
-        //Fire Controls:
-        innerGbc.gridy = 5;
-        innerGbc.insets = new Insets(80,10,10,10);
-        innerGbc.anchor = GridBagConstraints.CENTER;
-        //Test Button:
-        innerGbc.gridx = 0;
-        JButton testAlarmBtn = new JButton("TEST ALARM");
-        testAlarmBtn.setBackground(Color.RED);
-        testAlarmBtn.setForeground(Color.WHITE);
-        testAlarmBtn.setPreferredSize(new Dimension(150,50));
-        testAlarmBtn.addActionListener(e ->
-                fireCommand.accept(true));
-        rightPanel.add(testAlarmBtn, innerGbc);
-        //Reset Fire Button:
-        innerGbc.gridx = 1;
-        JButton resetFireBtn = new JButton("Reset Fire");
-        resetFireBtn.setBackground(Color.DARK_GRAY);
-        resetFireBtn.setForeground(Color.WHITE);
-        resetFireBtn.setPreferredSize(new Dimension(150, 50));
-        resetFireBtn.addActionListener(e ->
-                fireCommand.accept(false));
-        rightPanel.add(resetFireBtn, innerGbc);
-        this.add(rightPanel, gbc);
+    private JPanel fireControls(ElevatorController controller) {
+        JPanel panel = new JPanel(new BorderLayout(0, 18));
+        panel.setOpaque(false);
+        panel.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(1, 0, 0, 0, new Color(150, 150, 150)),
+            BorderFactory.createEmptyBorder(20, 0, 0, 0)
+        ));
+        JPanel heading = new JPanel(new BorderLayout(15, 0));
+        heading.setOpaque(false);
+        JLabel title = new JLabel("Fire controls");
+        title.setFont(HEADING);
+        heading.add(title, BorderLayout.WEST);
+        heading.add(fireStatus, BorderLayout.EAST);
+        panel.add(heading, BorderLayout.NORTH);
+
+        JPanel buttons = new JPanel(new GridLayout(1, 3, 10, 0));
+        buttons.setOpaque(false);
+        buttons.add(commandButton("FIRE", ALERT, controller::activateFire));
+        buttons.add(commandButton("TEST ALARM", Color.RED, controller::testAlarm));
+        buttons.add(commandButton("Reset Fire", Color.DARK_GRAY, controller::resetFire));
+        panel.add(buttons, BorderLayout.SOUTH);
+        return panel;
+    }
+
+    private static JButton commandButton(String text, Color background, Runnable command) {
+        JButton button = new JButton(text);
+        button.setPreferredSize(new Dimension(130, 46));
+        button.setBackground(background);
+        button.setForeground(Color.WHITE);
+        button.addActionListener(event -> command.run());
+        return button;
+    }
+
+    private static JLabel statusLabel(String text, String name) {
+        JLabel label = new JLabel(text, SwingConstants.CENTER);
+        label.setName(name);
+        label.setOpaque(true);
+        label.setBackground(Color.DARK_GRAY);
+        label.setForeground(Color.WHITE);
+        label.setFont(STATUS);
+        label.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
+        return label;
     }
 
     public void setPowered(int elevator, boolean on) {
-        elevatorGrid.getCar(elevator);
-        Runnable update = () -> {
+        checkElevator(elevator);
+        onEdt(() -> {
             powerButtons[elevator].setSelected(!on);
             powerButtons[elevator].setText(on ? "ON" : "OFF");
             elevatorGrid.setPowered(elevator, on);
-        };
+        });
+    }
+
+    public void setOverweight(int elevator, boolean overweight) {
+        checkElevator(elevator);
+        onEdt(() -> showStatus(weightStatus[elevator], overweight ? "OVERWEIGHT" : "Weight: Normal", overweight));
+    }
+
+    public void setDoorAjar(int elevator, boolean ajar) {
+        checkElevator(elevator);
+        onEdt(() -> showStatus(doorStatus[elevator], ajar ? "DOOR AJAR" : "Door: Normal", ajar));
+    }
+
+    public void setFireActive(boolean active) {
+        onEdt(() -> showStatus(fireStatus, active ? "FIRE ACTIVE" : "Fire: Clear", active));
+    }
+
+    private static void showStatus(JLabel label, String text, boolean active) {
+        label.setText(text);
+        label.setBackground(active ? ALERT : Color.DARK_GRAY);
+    }
+
+    private static void checkElevator(int elevator) {
+        if (elevator < 1 || elevator > ElevatorGridPanel.NUM_ELEVATORS) {
+            throw new IllegalArgumentException("Elevator must be 1-" + ElevatorGridPanel.NUM_ELEVATORS + ", got " + elevator);
+        }
+    }
+
+    private static void onEdt(Runnable update) {
         if (SwingUtilities.isEventDispatchThread()) update.run();
         else SwingUtilities.invokeLater(update);
     }

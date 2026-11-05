@@ -8,10 +8,11 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import javax.swing.*;
 
-public class Manager implements AutoCloseable {
+public class Manager implements ElevatorController, AutoCloseable {
     private static final int[] STATUS_TOPICS = {
         ElevatorMessages.FLOOR, ElevatorMessages.DOORS,
-        ElevatorMessages.DIRECTION, ElevatorMessages.POWER
+        ElevatorMessages.DIRECTION, ElevatorMessages.POWER,
+        ElevatorMessages.OVERWEIGHT, ElevatorMessages.DOOR_AJAR
     };
 
     private final SoftwareBus bus;
@@ -32,10 +33,7 @@ public class Manager implements AutoCloseable {
             thread.setDaemon(true);
             return thread;
         });
-        gui = new CommandCenter(
-            (elevator, on) -> publish(ElevatorMessages.POWER_COMMAND, elevator, on ? 1 : 0),
-            active -> publish(ElevatorMessages.FIRE_COMMAND, 0, active ? 1 : 0)
-        );
+        gui = new CommandCenter(this);
         busWorker.execute(() -> {
             id = bus.register();
             for (int topic : STATUS_TOPICS) {
@@ -43,6 +41,7 @@ public class Manager implements AutoCloseable {
                     bus.subscribe(id, topic, elevator);
                 }
             }
+            bus.subscribe(id, ElevatorMessages.FIRE_STATUS, 0);
             busWorker.scheduleWithFixedDelay(this::receiveMessages, 0, 50, TimeUnit.MILLISECONDS);
         });
     }
@@ -95,19 +94,47 @@ public class Manager implements AutoCloseable {
         busWorker.execute(() -> bus.publish(id, new Message(topic, subtopic, body)));
     }
 
+    @Override
+    public void setPowered(int elevator, boolean on) {
+        if (elevator < 1 || elevator > ElevatorGridPanel.NUM_ELEVATORS) {
+            throw new IllegalArgumentException("Elevator must be 1-" + ElevatorGridPanel.NUM_ELEVATORS + ", got " + elevator);
+        }
+        publish(ElevatorMessages.POWER_COMMAND, elevator, on ? 1 : 0);
+    }
+
+    @Override
+    public void activateFire() {
+        publish(ElevatorMessages.FIRE_COMMAND, 0, 2);
+    }
+
+    @Override
+    public void testAlarm() {
+        publish(ElevatorMessages.FIRE_COMMAND, 0, 1);
+    }
+
+    @Override
+    public void resetFire() {
+        publish(ElevatorMessages.FIRE_COMMAND, 0, 0);
+    }
+
     private void receiveMessages() {
         for (int topic : STATUS_TOPICS) {
             for (int elevator = 1; elevator <= ElevatorGridPanel.NUM_ELEVATORS; elevator++) {
-                for (int count = 0; count < 32; count++) {
-                    Message message = bus.getMsg(id, topic, elevator);
-                    if (message == null) break;
-                    updateElevator(message);
-                }
+                receiveMessages(topic, elevator);
             }
+        }
+        receiveMessages(ElevatorMessages.FIRE_STATUS, 0);
+    }
+
+    private void receiveMessages(int topic, int subtopic) {
+        for (int count = 0; count < 32; count++) {
+            Message message = bus.getMsg(id, topic, subtopic);
+            if (message == null) break;
+            updateStatus(message);
         }
     }
 
-    private void updateElevator(Message message) {
+    private void updateStatus(Message message) {
         ElevatorGridPanel grid = gui.getElevatorGrid();
         int elevator = message.subtopic();
         int value = message.body();
@@ -131,6 +158,15 @@ public class Manager implements AutoCloseable {
             }
             case ElevatorMessages.POWER -> {
                 if (value == 0 || value == 1) gui.setPowered(elevator, value == 1);
+            }
+            case ElevatorMessages.FIRE_STATUS -> {
+                if (value == 0 || value == 1) gui.setFireActive(value == 1);
+            }
+            case ElevatorMessages.OVERWEIGHT -> {
+                if (value == 0 || value == 1) gui.setOverweight(elevator, value == 1);
+            }
+            case ElevatorMessages.DOOR_AJAR -> {
+                if (value == 0 || value == 1) gui.setDoorAjar(elevator, value == 1);
             }
         }
     }
