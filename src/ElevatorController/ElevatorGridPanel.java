@@ -5,7 +5,7 @@ import javax.swing.border.MatteBorder;
 /**
  * Left panel of the Command Center: a building map with floors 10..1 as rows
  * and elevators 1..4 as columns. Each elevator is an ElevatorCar that can be
- * "teleported" to any floor and have its doors opened or closed.
+ * "moved" to any floor and have its doors opened or closed.
  *
  * Methods are safe to call from any thread (e.g. a simulator or the API);
  * they hop onto the Swing event thread automatically.
@@ -18,62 +18,75 @@ public class ElevatorGridPanel extends JPanel {
     private static final Color GRID_LINE = new Color(150, 150, 150);
     private static final Font HEADER_FONT = new Font("SansSerif", Font.BOLD, 26);
 
-    // cells[floor][elevator], both 1-indexed (index 0 unused) to match real numbering
+    private final JPanel building = new JPanel(new GridBagLayout());
     private final JPanel[][] cells = new JPanel[NUM_FLOORS + 1][NUM_ELEVATORS + 1];
     private final ElevatorCar[] cars = new ElevatorCar[NUM_ELEVATORS + 1];
+    private final Motion[] motions = new Motion[NUM_ELEVATORS + 1];
+    private final Timer animation = new Timer(16, event -> animate());
+    private final JLayeredPane stage = new JLayeredPane() {
+        @Override
+        public void doLayout() {
+            building.setBounds(0, 0, getWidth(), getHeight());
+            building.doLayout();
+            positionCars();
+        }
+    };
 
     public ElevatorGridPanel() {
-        setLayout(new GridBagLayout());
+        setLayout(new BorderLayout());
         setBackground(BG);
+        building.setBackground(BG);
+        stage.add(building, JLayeredPane.DEFAULT_LAYER);
+        add(stage, BorderLayout.CENTER);
+
         GridBagConstraints c = new GridBagConstraints();
         c.fill = GridBagConstraints.BOTH;
-
         // Header row: blank corner + elevator numbers
         c.gridy = 0;
         c.weighty = 0.6;
         for (int col = 0; col <= NUM_ELEVATORS; col++) {
             c.gridx = col;
             c.weightx = (col == 0) ? 0.5 : 1;
-            add(makeLabelCell(col == 0 ? "" : String.valueOf(col), col), c);
+            building.add(makeLabelCell(col == 0 ? "" : String.valueOf(col), col), c);
         }
 
         // Floor rows: floor 10 at the top, floor 1 at the bottom
         for (int floor = NUM_FLOORS; floor >= 1; floor--) {
             c.gridy = NUM_FLOORS - floor + 1;
             c.weighty = 1;
-
             c.gridx = 0;
             c.weightx = 0.5;
-            add(makeLabelCell(String.valueOf(floor), 0), c);
+            building.add(makeLabelCell(String.valueOf(floor), 0), c);
 
-            for (int elev = 1; elev <= NUM_ELEVATORS; elev++) {
-                c.gridx = elev;
+            for (int elevator = 1; elevator <= NUM_ELEVATORS; elevator++) {
+                c.gridx = elevator;
                 c.weightx = 1;
-                JPanel cell = new JPanel(new GridBagLayout()); // GridBagLayout centers the car
+                JPanel cell = new JPanel();
                 cell.setBackground(BG);
                 cell.setBorder(new MatteBorder(1, 1, 0, 0, GRID_LINE));
-                cell.setPreferredSize(new Dimension(0, 0)); // let weights control sizing
-                cells[floor][elev] = cell;
-                add(cell, c);
+                cell.setPreferredSize(new Dimension(0, 0));
+                cells[floor][elevator] = cell;
+                building.add(cell, c);
             }
         }
 
         // Every elevator starts on floor 1, doors closed, idle
-        for (int elev = 1; elev <= NUM_ELEVATORS; elev++) {
-            cars[elev] = new ElevatorCar(elev, 1);
-            cells[1][elev].add(cars[elev]);
+        for (int elevator = 1; elevator <= NUM_ELEVATORS; elevator++) {
+            cars[elevator] = new ElevatorCar(elevator, 1);
+            motions[elevator] = new Motion();
+            stage.add(cars[elevator], JLayeredPane.PALETTE_LAYER);
         }
     }
 
     private JPanel makeLabelCell(String text, int col) {
-        JPanel p = new JPanel(new GridBagLayout());
-        p.setBackground(BG);
-        p.setBorder(new MatteBorder(0, col == 0 ? 0 : 1, 0, 0, GRID_LINE));
-        p.setPreferredSize(new Dimension(0, 0));
+        JPanel panel = new JPanel(new GridBagLayout());
+        panel.setBackground(BG);
+        panel.setBorder(new MatteBorder(0, col == 0 ? 0 : 1, 0, 0, GRID_LINE));
+        panel.setPreferredSize(new Dimension(0, 0));
         JLabel label = new JLabel(text);
         label.setFont(HEADER_FONT);
-        p.add(label);
-        return p;
+        panel.add(label);
+        return panel;
     }
 
     // ------------------------------------------------------------------
@@ -91,19 +104,54 @@ public class ElevatorGridPanel extends JPanel {
             int oldFloor = car.getFloor();
             if (oldFloor == floor) return;
 
-            car.setDirection(floor > oldFloor ? ElevatorCar.Direction.UP : ElevatorCar.Direction.DOWN);
-            cells[oldFloor][elevator].remove(car);
-            cells[floor][elevator].add(car);
             car.setFloor(floor);
-
-            cells[oldFloor][elevator].revalidate();
-            cells[oldFloor][elevator].repaint();
-            cells[floor][elevator].revalidate();
-            cells[floor][elevator].repaint();
+            car.setDirection(floor > oldFloor ? ElevatorCar.Direction.UP : ElevatorCar.Direction.DOWN);
+            motions[elevator].retarget(floor, System.nanoTime());
+            animation.start();
         });
     }
 
-    /** Opens or closes an elevator's doors. */
+    private void animate() {
+        long now = System.nanoTime();
+        boolean moving = false;
+        for (int elevator = 1; elevator <= NUM_ELEVATORS; elevator++) {
+            motions[elevator].advance(now);
+            moving |= motions[elevator].moving;
+        }
+        positionCars();
+        if (!moving) animation.stop();
+    }
+
+    private void positionCars() {
+        for (int elevator = 1; elevator <= NUM_ELEVATORS; elevator++) {
+            double floor = motions[elevator].position;
+            int lowerFloor = (int) floor;
+            JPanel lower = cells[lowerFloor][elevator];
+            JPanel upper = cells[Math.min(lowerFloor + 1, NUM_FLOORS)][elevator];
+            Insets insets = lower.getInsets();
+            Dimension size = cars[elevator].getPreferredSize();
+            int width = Math.max(0, Math.min(size.width, lower.getWidth() - insets.left - insets.right));
+            int height = Math.max(0, Math.min(size.height, lower.getHeight() - insets.top - insets.bottom));
+            double centerY = lower.getY() + lower.getHeight() / 2.0
+                + (floor - lowerFloor) * (upper.getY() + upper.getHeight() / 2.0
+                - lower.getY() - lower.getHeight() / 2.0);
+            int x = lower.getX() + insets.left
+                + (lower.getWidth() - insets.left - insets.right - width) / 2;
+            int y = (int) Math.round(centerY + (insets.top - insets.bottom - height) / 2.0);
+            cars[elevator].setBounds(x, y, width, height);
+        }
+    }
+
+    @Override
+    public void removeNotify() {
+        animation.stop();
+        for (int elevator = 1; elevator <= NUM_ELEVATORS; elevator++) {
+            motions[elevator].finish();
+        }
+        positionCars();
+        super.removeNotify();
+    }
+
     public void setDoorsOpen(int elevator, boolean open) {
         checkElevator(elevator);
         onEdt(() -> cars[elevator].setDoorsOpen(open));
@@ -115,7 +163,7 @@ public class ElevatorGridPanel extends JPanel {
         onEdt(() -> cars[elevator].setDirection(dir));
     }
 
-    /** Greys out an elevator when it's turned off. */
+/** Greys out an elevator when it's turned off. */
     public void setPowered(int elevator, boolean on) {
         checkElevator(elevator);
         onEdt(() -> cars[elevator].setPoweredOn(on));
@@ -132,8 +180,38 @@ public class ElevatorGridPanel extends JPanel {
         }
     }
 
-    private static void onEdt(Runnable r) {
-        if (SwingUtilities.isEventDispatchThread()) r.run();
-        else SwingUtilities.invokeLater(r);
+    private static void onEdt(Runnable update) {
+        if (SwingUtilities.isEventDispatchThread()) update.run();
+        else SwingUtilities.invokeLater(update);
+    }
+
+    private static final class Motion {
+        private double position = 1;
+        private double start = 1;
+        private int target = 1;
+        private long startedAt;
+        private long duration;
+        private boolean moving;
+
+        private void retarget(int floor, long now) {
+            start = position;
+            target = floor;
+            startedAt = now;
+            duration = (long) (Math.clamp(Math.abs(target - start) * 200, 220, 1600) * 1_000_000);
+            moving = true;
+        }
+
+        private void advance(long now) {
+            if (!moving) return;
+            double progress = Math.min(1, (double) (now - startedAt) / duration);
+            double eased = progress * progress * (3 - 2 * progress);
+            position = start + (target - start) * eased;
+            if (progress == 1) finish();
+        }
+
+        private void finish() {
+            position = target;
+            moving = false;
+        }
     }
 }
