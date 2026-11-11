@@ -14,9 +14,9 @@ public class ElevatorGridPanel extends JPanel {
     public static final int NUM_FLOORS = 10;
     public static final int NUM_ELEVATORS = 4;
 
-    private static final Color BG = new Color(217, 217, 217);
+    private static final Color BG = new Color(190, 190, 190);
     private static final Color GRID_LINE = new Color(150, 150, 150);
-    private static final Font HEADER_FONT = new Font("SansSerif", Font.BOLD, 26);
+    private static final Font HEADER_FONT = new Font("SansSerif", Font.BOLD, 22);
 
     private final JPanel building = new JPanel(new GridBagLayout());
     private final JPanel[][] cells = new JPanel[NUM_FLOORS + 1][NUM_ELEVATORS + 1];

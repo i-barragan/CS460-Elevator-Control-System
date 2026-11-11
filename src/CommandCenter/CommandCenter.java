@@ -130,10 +130,13 @@ public class CommandCenter extends JPanel {
         JLabel label = new JLabel(text, SwingConstants.CENTER);
         label.setName(name);
         label.setOpaque(true);
-        label.setBackground(Color.DARK_GRAY);
-        label.setForeground(Color.WHITE);
+        label.setBackground(PANEL);
+        label.setForeground(Color.DARK_GRAY);
         label.setFont(STATUS);
-        label.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
+        label.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(Color.DARK_GRAY, 2),
+            BorderFactory.createEmptyBorder(6, 10, 6, 10)
+        ));
         return label;
     }
 
@@ -162,7 +165,23 @@ public class CommandCenter extends JPanel {
 
     private static void showStatus(JLabel label, String text, boolean active) {
         label.setText(text);
-        label.setBackground(active ? ALERT : Color.DARK_GRAY);
+        if (active) {
+            //Alert state: Red text, red border:
+            label.setBackground(PANEL);
+            label.setForeground(ALERT);
+            label.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(ALERT, 2),
+                BorderFactory.createEmptyBorder(6, 10, 6, 10)
+            ));
+        } else {
+            //Normal state: Dark gray text, dark gray border:
+            label.setBackground(PANEL);
+            label.setForeground(Color.DARK_GRAY);
+            label.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(Color.DARK_GRAY, 2),
+                BorderFactory.createEmptyBorder(6, 10, 6, 10)
+            ));
+        }
     }
 
     private static void checkElevator(int elevator) {
