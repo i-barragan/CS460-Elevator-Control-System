@@ -2,6 +2,7 @@ import java.awt.*;
 import java.util.Objects;
 import javax.swing.*;
 
+// shows elevator controls and status alongside the grid
 public class CommandCenter extends JPanel {
     private static final Color BACKGROUND = new Color(45, 45, 45);
     private static final Color PANEL = new Color(190, 190, 190);
@@ -10,6 +11,7 @@ public class CommandCenter extends JPanel {
     private static final Font STATUS = new Font("SansSerif", Font.BOLD, 15);
 
     private final ElevatorGridPanel elevatorGrid = new ElevatorGridPanel();
+    // these arrays use elevator numbers as indexes, starts at 1
     private final JToggleButton[] powerButtons = new JToggleButton[ElevatorGridPanel.NUM_ELEVATORS + 1];
     private final JLabel[] weightStatus = new JLabel[ElevatorGridPanel.NUM_ELEVATORS + 1];
     private final JLabel[] doorStatus = new JLabel[ElevatorGridPanel.NUM_ELEVATORS + 1];
@@ -73,6 +75,7 @@ public class CommandCenter extends JPanel {
         power.setBackground(Color.DARK_GRAY);
         power.setForeground(Color.WHITE);
         power.addActionListener(event -> {
+            // the selected state means OFF, show the request now and apply later power reports as they arrive
             boolean on = !power.isSelected();
             setPowered(elevator, on);
             controller.setPowered(elevator, on);
@@ -81,6 +84,7 @@ public class CommandCenter extends JPanel {
         heading.add(power, BorderLayout.EAST);
         row.add(heading, layout);
 
+        // "door ajar" reports are separate from "door open" state
         JPanel statuses = new JPanel(new GridLayout(1, 2, 12, 0));
         statuses.setOpaque(false);
         weightStatus[elevator] = statusLabel("Weight: Unknown", "weight-status-" + elevator);
@@ -110,6 +114,7 @@ public class CommandCenter extends JPanel {
 
         JPanel buttons = new JPanel(new GridLayout(1, 3, 10, 0));
         buttons.setOpaque(false);
+        // these buttons send requests, fire status changes when a report arrives
         buttons.add(commandButton("FIRE", ALERT, controller::activateFire));
         buttons.add(commandButton("TEST ALARM", Color.DARK_GRAY, controller::testAlarm));
         buttons.add(commandButton("Reset Fire", Color.DARK_GRAY, controller::resetFire));
@@ -190,6 +195,7 @@ public class CommandCenter extends JPanel {
         }
     }
 
+    // bus reports arrive on the worker, swing components update on the event thread
     private static void onEdt(Runnable update) {
         if (SwingUtilities.isEventDispatchThread()) update.run();
         else SwingUtilities.invokeLater(update);

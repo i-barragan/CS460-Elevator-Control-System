@@ -8,6 +8,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import javax.swing.*;
 
+// connects the dashboard to the bus and implements its command interface
 public class Manager implements ElevatorController, AutoCloseable {
     private static final int[] STATUS_TOPICS = {
         ElevatorMessages.FLOOR, ElevatorMessages.DOORS,
@@ -28,6 +29,7 @@ public class Manager implements ElevatorController, AutoCloseable {
 
     public Manager(SoftwareBus bus) {
         this.bus = Objects.requireNonNull(bus);
+        // run bus calls in order on one worker
         busWorker = Executors.newSingleThreadScheduledExecutor(task -> {
             Thread thread = new Thread(task, "elevator-controller-bus");
             thread.setDaemon(true);
@@ -41,6 +43,7 @@ public class Manager implements ElevatorController, AutoCloseable {
                     bus.subscribe(id, topic, elevator);
                 }
             }
+            // fire status covers the whole building, so it uses subtopic 0
             bus.subscribe(id, ElevatorMessages.FIRE_STATUS, 0);
             busWorker.scheduleWithFixedDelay(this::receiveMessages, 0, 50, TimeUnit.MILLISECONDS);
         });
@@ -66,6 +69,7 @@ public class Manager implements ElevatorController, AutoCloseable {
         frame.setVisible(true);
     }
 
+    // demo mode simulates movement and doors directly in the dashboard
     public void runTest() {
         if (!SwingUtilities.isEventDispatchThread()) {
             SwingUtilities.invokeLater(this::runTest);
@@ -91,7 +95,7 @@ public class Manager implements ElevatorController, AutoCloseable {
     }
 
     private void publish(int topic, int subtopic, int body) {
-        //For testing: 
+        // log outgoing commands
         System.out.println("GUI sent -> Topic: " + topic + " | Subtopic (Elevator): " + subtopic + " | Body: " + body);
         busWorker.execute(() -> bus.publish(id, new Message(topic, subtopic, body)));
     }
@@ -104,6 +108,7 @@ public class Manager implements ElevatorController, AutoCloseable {
         publish(ElevatorMessages.POWER_COMMAND, elevator, on ? 1 : 0);
     }
 
+    // fire commands use body 2 to activate, 1 to test, and 0 to reset
     @Override
     public void activateFire() {
         publish(ElevatorMessages.FIRE_COMMAND, 0, 2);
@@ -129,6 +134,7 @@ public class Manager implements ElevatorController, AutoCloseable {
     }
 
     private void receiveMessages(int topic, int subtopic) {
+        // limit each batch so a busy topic leaves time for other updates and commands
         for (int count = 0; count < 32; count++) {
             Message message = bus.getMsg(id, topic, subtopic);
             if (message == null) break;
@@ -136,6 +142,7 @@ public class Manager implements ElevatorController, AutoCloseable {
         }
     }
 
+    // check the message before forwarding status to the dashboard
     private void updateStatus(Message message) {
         ElevatorGridPanel grid = gui.getElevatorGrid();
         int elevator = message.subtopic();

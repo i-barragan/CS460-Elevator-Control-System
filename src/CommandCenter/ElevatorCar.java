@@ -17,6 +17,7 @@ public class ElevatorCar extends JComponent {
     private static final Color OFF_COLOR   = new Color(150, 150, 150);
 
     private final int elevatorNumber;
+    // last reported floor, animated position is seperate
     private int floor;
     private boolean doorsOpen = false;
     private boolean poweredOn = true;

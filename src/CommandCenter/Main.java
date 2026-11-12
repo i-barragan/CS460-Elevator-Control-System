@@ -7,6 +7,7 @@ public class Main {
         if (args.length != 0 && args.length != 2 && !demo) {
             throw new IllegalArgumentException("Usage: Main [router-host router-port | --demo]");
         }
+        // a host and port connect to the Router, local and demo modes use a standalone bus
         SoftwareBus bus;
         if (args.length == 2) {
             int port = Integer.parseInt(args[1]);
@@ -15,6 +16,7 @@ public class Main {
         } else {
             bus = new SoftwareBus();
         }
+        // build and show the dashboard on swing
         SwingUtilities.invokeLater(() -> {
             try {
                 UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName());

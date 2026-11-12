@@ -2,14 +2,7 @@ import java.awt.*;
 import javax.swing.*;
 import javax.swing.border.MatteBorder;
 
-/**
- * Left panel of the Command Center: a building map with floors 10..1 as rows
- * and elevators 1..4 as columns. Each elevator is an ElevatorCar that can be
- * "moved" to any floor and have its doors opened or closed.
- *
- * Methods are safe to call from any thread (e.g. a simulator or the API);
- * they hop onto the Swing event thread automatically.
- */
+// lays out the building grid and animates the cabins on top
 public class ElevatorGridPanel extends JPanel {
     public static final int NUM_FLOORS = 10;
     public static final int NUM_ELEVATORS = 4;
@@ -22,11 +15,13 @@ public class ElevatorGridPanel extends JPanel {
     private final JPanel[][] cells = new JPanel[NUM_FLOORS + 1][NUM_ELEVATORS + 1];
     private final ElevatorCar[] cars = new ElevatorCar[NUM_ELEVATORS + 1];
     private final Motion[] motions = new Motion[NUM_ELEVATORS + 1];
+    // one timer advances a separate motion for each cabin
     private final Timer animation = new Timer(16, event -> animate());
     private final JLayeredPane stage = new JLayeredPane() {
         @Override
         public void doLayout() {
             building.setBounds(0, 0, getWidth(), getHeight());
+            // position the cabins after the floor cells have their new sizes
             building.doLayout();
             positionCars();
         }
@@ -41,7 +36,7 @@ public class ElevatorGridPanel extends JPanel {
 
         GridBagConstraints c = new GridBagConstraints();
         c.fill = GridBagConstraints.BOTH;
-        // Header row: blank corner + elevator numbers
+        // header row: blank corner + elevator numbers
         c.gridy = 0;
         c.weighty = 0.6;
         for (int col = 0; col <= NUM_ELEVATORS; col++) {
@@ -50,7 +45,7 @@ public class ElevatorGridPanel extends JPanel {
             building.add(makeLabelCell(col == 0 ? "" : String.valueOf(col), col), c);
         }
 
-        // Floor rows: floor 10 at the top, floor 1 at the bottom
+        // floor rows: floor 10 at the top, floor 1 at the bottom
         for (int floor = NUM_FLOORS; floor >= 1; floor--) {
             c.gridy = NUM_FLOORS - floor + 1;
             c.weighty = 1;
@@ -70,7 +65,7 @@ public class ElevatorGridPanel extends JPanel {
             }
         }
 
-        // Every elevator starts on floor 1, doors closed, idle
+        // draw cabins above the floor cells so they can move freely between rows
         for (int elevator = 1; elevator <= NUM_ELEVATORS; elevator++) {
             cars[elevator] = new ElevatorCar(elevator, 1);
             motions[elevator] = new Motion();
@@ -89,11 +84,7 @@ public class ElevatorGridPanel extends JPanel {
         return panel;
     }
 
-    // ------------------------------------------------------------------
-    // Public API used by the rest of the system
-    // ------------------------------------------------------------------
-
-    /** Instantly moves an elevator to the given floor and sets its direction indicator. */
+    // record the new floor right away and animation is vusal only
     public void moveElevator(int elevator, int floor) {
         checkElevator(elevator);
         if (floor < 1 || floor > NUM_FLOORS) {
@@ -102,6 +93,7 @@ public class ElevatorGridPanel extends JPanel {
         onEdt(() -> {
             ElevatorCar car = cars[elevator];
             int oldFloor = car.getFloor();
+            // a repeated report leaves the current animation running
             if (oldFloor == floor) return;
 
             car.setFloor(floor);
@@ -132,6 +124,7 @@ public class ElevatorGridPanel extends JPanel {
             Dimension size = cars[elevator].getPreferredSize();
             int width = Math.max(0, Math.min(size.width, lower.getWidth() - insets.left - insets.right));
             int height = Math.max(0, Math.min(size.height, lower.getHeight() - insets.top - insets.bottom));
+            // convert the fractional floor into a position between the two row centers
             double centerY = lower.getY() + lower.getHeight() / 2.0
                 + (floor - lowerFloor) * (upper.getY() + upper.getHeight() / 2.0
                 - lower.getY() - lower.getHeight() / 2.0);
@@ -141,7 +134,7 @@ public class ElevatorGridPanel extends JPanel {
             cars[elevator].setBounds(x, y, width, height);
         }
     }
-
+    // stop the timer when the grid is removed and settle each cabin at its target
     @Override
     public void removeNotify() {
         animation.stop();
@@ -157,13 +150,11 @@ public class ElevatorGridPanel extends JPanel {
         onEdt(() -> cars[elevator].setDoorsOpen(open));
     }
 
-    /** Sets the direction arrow (UP / DOWN / IDLE). */
     public void setDirection(int elevator, ElevatorCar.Direction dir) {
         checkElevator(elevator);
         onEdt(() -> cars[elevator].setDirection(dir));
     }
 
-/** Greys out an elevator when it's turned off. */
     public void setPowered(int elevator, boolean on) {
         checkElevator(elevator);
         onEdt(() -> cars[elevator].setPoweredOn(on));
@@ -180,11 +171,13 @@ public class ElevatorGridPanel extends JPanel {
         }
     }
 
+    // apply status and animation changes on the same thread
     private static void onEdt(Runnable update) {
         if (SwingUtilities.isEventDispatchThread()) update.run();
         else SwingUtilities.invokeLater(update);
     }
 
+    // tracks the visual journey for one cabin
     private static final class Motion {
         private double position = 1;
         private double start = 1;
@@ -194,16 +187,20 @@ public class ElevatorGridPanel extends JPanel {
         private boolean moving;
 
         private void retarget(int floor, long now) {
+            // a new report starts from the current visible position
             start = position;
             target = floor;
             startedAt = now;
+            // base the duration on distance, keep it between 220 and 1600 milliseconds
             duration = (long) (Math.clamp(Math.abs(target - start) * 200, 220, 1600) * 1_000_000);
             moving = true;
         }
 
         private void advance(long now) {
             if (!moving) return;
+            // calculate the progress of the animation
             double progress = Math.min(1, (double) (now - startedAt) / duration);
+            // ease in and out so the cabin starts and stops smoothly
             double eased = progress * progress * (3 - 2 * progress);
             position = start + (target - start) * eased;
             if (progress == 1) finish();
