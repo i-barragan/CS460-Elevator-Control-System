@@ -1,5 +1,8 @@
 import java.awt.*;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import javax.swing.*;
 
 // shows elevator controls and status alongside the grid
@@ -9,8 +12,14 @@ public class CommandCenter extends JPanel {
     private static final Color ALERT = new Color(185, 35, 35);
     private static final Font HEADING = new Font("SansSerif", Font.BOLD, 22);
     private static final Font STATUS = new Font("SansSerif", Font.BOLD, 15);
+    private static final Dimension CONTROL_BUTTON_SIZE = new Dimension(100, 40);
 
     private final ElevatorGridPanel elevatorGrid = new ElevatorGridPanel();
+    // keep each command button with its normal color so it can be restored on unlock
+    private final Map<AbstractButton, Color> commandButtons = new LinkedHashMap<>();
+    private final JLabel accessStatus = new JLabel();
+    private final JPasswordField passwordField = new JPasswordField(16);
+    private final JButton accessButton = new JButton();
     // these arrays use elevator numbers as indexes, starts at 1
     private final JToggleButton[] powerButtons = new JToggleButton[ElevatorGridPanel.NUM_ELEVATORS + 1];
     private final JLabel[] weightStatus = new JLabel[ElevatorGridPanel.NUM_ELEVATORS + 1];
@@ -35,6 +44,8 @@ public class CommandCenter extends JPanel {
         content.add(elevatorGrid);
         content.add(controlPanel(controller));
         add(content, BorderLayout.CENTER);
+        // start in view-only mode after the command buttons have been created
+        setControlsUnlocked(false);
     }
 
     public ElevatorGridPanel getElevatorGrid() {
@@ -50,9 +61,77 @@ public class CommandCenter extends JPanel {
         for (int elevator = 1; elevator <= ElevatorGridPanel.NUM_ELEVATORS; elevator++) {
             elevators.add(elevatorControls(elevator, controller));
         }
+        panel.add(accessControls(controller), BorderLayout.NORTH);
         panel.add(elevators, BorderLayout.CENTER);
         panel.add(fireControls(controller), BorderLayout.SOUTH);
         return panel;
+    }
+
+    private JPanel accessControls(ElevatorController controller) {
+        JPanel row = new JPanel(new GridBagLayout());
+        row.setOpaque(false);
+        accessStatus.setName("access-status");
+        accessStatus.setFont(STATUS);
+        JLabel passwordLabel = new JLabel("Password");
+        passwordLabel.setLabelFor(passwordField);
+        passwordField.setName("control-password");
+        passwordField.addActionListener(event -> submitPassword(controller));
+        accessButton.setName("control-access");
+        accessButton.setPreferredSize(CONTROL_BUTTON_SIZE);
+        accessButton.setBackground(Color.DARK_GRAY);
+        accessButton.setForeground(Color.WHITE);
+        // the same button unlocks or locks the controls without moving the row
+        accessButton.addActionListener(event -> {
+            if (passwordField.isEnabled()) {
+                submitPassword(controller);
+            } else {
+                controller.lockControls();
+                passwordField.requestFocusInWindow();
+            }
+        });
+
+        GridBagConstraints layout = new GridBagConstraints();
+        layout.gridy = 0;
+        // give extra space to the status so the password field and button stay aligned
+        layout.weightx = 1;
+        layout.fill = GridBagConstraints.HORIZONTAL;
+        row.add(accessStatus, layout);
+        layout.weightx = 0;
+        layout.insets = new Insets(0, 12, 0, 0);
+        row.add(passwordLabel, layout);
+        row.add(passwordField, layout);
+        row.add(accessButton, layout);
+        return row;
+    }
+
+    private void submitPassword(ElevatorController controller) {
+        // clear the field right away and let the manager check and erase the submitted password
+        char[] password = passwordField.getPassword();
+        passwordField.setText("");
+        if (controller.unlockControls(password)) {
+            accessButton.requestFocusInWindow();
+        } else {
+            accessStatus.setText("Incorrect password");
+            accessStatus.setForeground(ALERT);
+            passwordField.requestFocusInWindow();
+        }
+    }
+
+    void refreshControlAccess(BooleanSupplier unlocked) {
+        // read the latest lock state on the swing thread when the update runs
+        onEdt(() -> setControlsUnlocked(unlocked.getAsBoolean()));
+    }
+
+    private void setControlsUnlocked(boolean unlocked) {
+        // disable only command buttons so live status stays visible
+        commandButtons.forEach((button, background) -> {
+            button.setEnabled(unlocked);
+            button.setBackground(unlocked ? background : Color.DARK_GRAY);
+        });
+        passwordField.setEnabled(!unlocked);
+        accessStatus.setText(unlocked ? "Controls unlocked" : "Controls locked");
+        accessStatus.setForeground(Color.DARK_GRAY);
+        accessButton.setText(unlocked ? "Lock" : "Unlock");
     }
 
     private JPanel elevatorControls(int elevator, ElevatorController controller) {
@@ -71,8 +150,7 @@ public class CommandCenter extends JPanel {
         heading.add(label, BorderLayout.WEST);
         JToggleButton power = new JToggleButton("ON");
         power.setName("power-" + elevator);
-        power.setPreferredSize(new Dimension(100, 40));
-        power.setBackground(Color.DARK_GRAY);
+        power.setPreferredSize(CONTROL_BUTTON_SIZE);
         power.setForeground(Color.WHITE);
         power.addActionListener(event -> {
             // the selected state means OFF, show the request now and apply later power reports as they arrive
@@ -81,6 +159,7 @@ public class CommandCenter extends JPanel {
             controller.setPowered(elevator, on);
         });
         powerButtons[elevator] = power;
+        commandButtons.put(power, Color.DARK_GRAY);
         heading.add(power, BorderLayout.EAST);
         row.add(heading, layout);
 
@@ -122,12 +201,12 @@ public class CommandCenter extends JPanel {
         return panel;
     }
 
-    private static JButton commandButton(String text, Color background, Runnable command) {
+    private JButton commandButton(String text, Color background, Runnable command) {
         JButton button = new JButton(text);
         button.setPreferredSize(new Dimension(130, 46));
-        button.setBackground(background);
         button.setForeground(Color.WHITE);
         button.addActionListener(event -> command.run());
+        commandButtons.put(button, background);
         return button;
     }
 

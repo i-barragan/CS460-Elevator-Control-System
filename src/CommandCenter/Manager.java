@@ -1,5 +1,6 @@
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.Random;
 import java.util.UUID;
@@ -10,6 +11,8 @@ import javax.swing.*;
 
 // connects the dashboard to the bus and implements its command interface
 public class Manager implements ElevatorController, AutoCloseable {
+    // one shared password unlocks the controls for this session
+    private static final char[] CONTROL_PASSWORD = "admin!".toCharArray();
     private static final int[] STATUS_TOPICS = {
         ElevatorMessages.FLOOR, ElevatorMessages.DOORS,
         ElevatorMessages.DIRECTION, ElevatorMessages.POWER,
@@ -19,6 +22,8 @@ public class Manager implements ElevatorController, AutoCloseable {
     private final SoftwareBus bus;
     private final CommandCenter gui;
     private final ScheduledExecutorService busWorker;
+    // each manager starts locked and shares its lock state across threads
+    private volatile boolean controlsUnlocked;
     private UUID id;
     private JFrame frame;
     private Timer demoTimer;
@@ -94,7 +99,28 @@ public class Manager implements ElevatorController, AutoCloseable {
         demoTimer.start();
     }
 
+    @Override
+    public boolean unlockControls(char[] password) {
+        // compare the password as typed and wipe the submitted characters after checking
+        boolean accepted = Arrays.equals(CONTROL_PASSWORD, password);
+        if (password != null) Arrays.fill(password, '\0');
+        if (accepted) {
+            controlsUnlocked = true;
+            gui.refreshControlAccess(() -> controlsUnlocked);
+        }
+        return accepted;
+    }
+
+    @Override
+    public void lockControls() {
+        // block new commands before updating the dashboard
+        controlsUnlocked = false;
+        gui.refreshControlAccess(() -> controlsUnlocked);
+    }
+
     private void publish(int topic, int subtopic, int body) {
+        // reject locked commands before logging or queuing them on the bus
+        if (!controlsUnlocked) return;
         // log outgoing commands
         System.out.println("GUI sent -> Topic: " + topic + " | Subtopic (Elevator): " + subtopic + " | Body: " + body);
         busWorker.execute(() -> bus.publish(id, new Message(topic, subtopic, body)));
