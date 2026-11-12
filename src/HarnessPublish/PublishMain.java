@@ -13,7 +13,7 @@ public class PublishMain {
 
     private static int run(String[] args) {
         String host = args.length == 2 ? args[0] : "localhost";
-        int port = 5000;
+        int port = 8080;
         if (args.length == 2) {
             try {
                 port = Integer.parseInt(args[1]);

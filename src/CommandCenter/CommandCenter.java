@@ -160,7 +160,6 @@ public class CommandCenter extends JPanel {
         power.addActionListener(event -> {
             // the selected state means OFF, show the request now and apply later power reports as they arrive
             boolean on = !power.isSelected();
-            setPowered(elevator, on);
             controller.setPowered(elevator, on);
         });
         powerButtons[elevator] = power;

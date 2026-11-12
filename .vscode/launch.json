@@ -9,14 +9,12 @@
             "name": "PublishMain",
             "request": "launch",
             "mainClass": "PublishMain",
-            "projectName": "CS460-Elevator-Control-System_fc66f959"
         },
         {
             "type": "java",
             "name": "SubscribeMain",
             "request": "launch",
             "mainClass": "SubscribeMain",
-            "projectName": "CS460-Elevator-Control-System_fc66f959"
         },
         {
             "type": "java",
