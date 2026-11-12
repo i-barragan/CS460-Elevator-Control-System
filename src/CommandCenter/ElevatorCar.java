@@ -1,12 +1,6 @@
 import java.awt.*;
 import javax.swing.*;
 
-/**
- * One elevator cabin drawn inside the building grid.
- * Gray box split down the middle by two doors, with a red direction
- * indicator on top (up arrow, down arrow, or a dash when idle).
- * When the doors are open the two halves slide apart.
- */
 public class ElevatorCar extends JComponent {
     public enum Direction { UP, DOWN, IDLE }
 
@@ -16,24 +10,20 @@ public class ElevatorCar extends JComponent {
     private static final Color INDICATOR   = new Color(230, 30, 30);
     private static final Color OFF_COLOR   = new Color(150, 150, 150);
 
-    private final int elevatorNumber;
-    // last reported floor, animated position is seperate
+    // the grid keeps the animated position separate from the reported floor
     private int floor;
     private boolean doorsOpen = false;
     private boolean poweredOn = true;
     private Direction direction = Direction.IDLE;
 
-    public ElevatorCar(int elevatorNumber, int startFloor) {
-        this.elevatorNumber = elevatorNumber;
+    public ElevatorCar(int startFloor) {
         this.floor = startFloor;
         setPreferredSize(new Dimension(44, 56));
         setOpaque(false);
     }
 
-    // ---- Getters / setters (setters repaint so the grid updates right away) ----
-    public int getElevatorNumber() { return elevatorNumber; }
     public int getFloor() { return floor; }
-    void setFloor(int floor) { this.floor = floor; } // only ElevatorGridPanel should call this
+    void setFloor(int floor) { this.floor = floor; }
 
     public boolean isDoorsOpen() { return doorsOpen; }
     public void setDoorsOpen(boolean open) { this.doorsOpen = open; repaint(); }
@@ -54,27 +44,25 @@ public class ElevatorCar extends JComponent {
         int h = getHeight();
         int midX = w / 2;
 
-        // Cabin background (seen through the doors when they're open)
+        // the shaft shows through when the doors are open
         g2.setColor(SHAFT_COLOR);
         g2.fillRect(0, 0, w, h);
 
-        // Doors: each half is w/2 wide when closed; slide outward when open
         Color doorColor = poweredOn ? CABIN_COLOR : OFF_COLOR;
-        int halfWidth = doorsOpen ? w / 6 : w / 2;
+        int leftWidth = doorsOpen ? w / 6 : midX;
+        int rightWidth = doorsOpen ? leftWidth : w - midX;
         g2.setColor(doorColor);
-        g2.fillRect(0, 0, halfWidth, h);            // left door
-        g2.fillRect(w - halfWidth, 0, halfWidth, h); // right door
+        g2.fillRect(0, 0, leftWidth, h);
+        g2.fillRect(w - rightWidth, 0, rightWidth, h);
 
-        // Seam line(s) where the doors meet
         g2.setColor(DOOR_LINE);
         if (doorsOpen) {
-            g2.drawLine(halfWidth, 0, halfWidth, h);
-            g2.drawLine(w - halfWidth - 1, 0, w - halfWidth - 1, h);
+            g2.drawLine(leftWidth, 0, leftWidth, h);
+            g2.drawLine(w - rightWidth - 1, 0, w - rightWidth - 1, h);
         } else {
             g2.drawLine(midX, 0, midX, h);
         }
 
-        // Direction indicator in the middle of the cabin
         if (poweredOn) {
             g2.setColor(INDICATOR);
             int cy = h / 2;
@@ -90,7 +78,6 @@ public class ElevatorCar extends JComponent {
             }
         }
 
-        // Thin outline
         g2.setColor(Color.BLACK);
         g2.drawRect(0, 0, w - 1, h - 1);
         g2.dispose();

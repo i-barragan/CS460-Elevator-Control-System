@@ -9,7 +9,7 @@ import javax.swing.*;
 public class CommandCenter extends JPanel {
     private static final Color BACKGROUND = new Color(45, 45, 45);
     private static final Color PANEL = new Color(190, 190, 190);
-    private static final Color ALERT = new Color(185, 35, 35);
+    private static final Color ALERT = new Color(153, 32, 32);
     private static final Font HEADING = new Font("SansSerif", Font.BOLD, 22);
     private static final Font STATUS = new Font("SansSerif", Font.BOLD, 15);
     private static final Dimension CONTROL_BUTTON_SIZE = new Dimension(100, 40);
@@ -20,7 +20,7 @@ public class CommandCenter extends JPanel {
     private final JLabel accessStatus = new JLabel();
     private final JPasswordField passwordField = new JPasswordField(16);
     private final JButton accessButton = new JButton();
-    // these arrays use elevator numbers as indexes, starts at 1
+    // elevator numbers start at 1 and serve as array indexes
     private final JToggleButton[] powerButtons = new JToggleButton[ElevatorGridPanel.NUM_ELEVATORS + 1];
     private final JLabel[] weightStatus = new JLabel[ElevatorGridPanel.NUM_ELEVATORS + 1];
     private final JLabel[] doorStatus = new JLabel[ElevatorGridPanel.NUM_ELEVATORS + 1];
@@ -75,6 +75,9 @@ public class CommandCenter extends JPanel {
         JLabel passwordLabel = new JLabel("Password");
         passwordLabel.setLabelFor(passwordField);
         passwordField.setName("control-password");
+        passwordField.setBorder(BorderFactory.createCompoundBorder(
+            passwordField.getBorder(), BorderFactory.createEmptyBorder(5, 8, 5, 8)
+        ));
         passwordField.addActionListener(event -> submitPassword(controller));
         accessButton.setName("control-access");
         accessButton.setPreferredSize(CONTROL_BUTTON_SIZE);
@@ -128,7 +131,9 @@ public class CommandCenter extends JPanel {
             button.setEnabled(unlocked);
             button.setBackground(unlocked ? background : Color.DARK_GRAY);
         });
+        passwordField.setText("");
         passwordField.setEnabled(!unlocked);
+        passwordField.setBackground(unlocked ? PANEL : UIManager.getColor("PasswordField.background"));
         accessStatus.setText(unlocked ? "Controls unlocked" : "Controls locked");
         accessStatus.setForeground(Color.DARK_GRAY);
         accessButton.setText(unlocked ? "Lock" : "Unlock");
@@ -196,7 +201,7 @@ public class CommandCenter extends JPanel {
         // these buttons send requests, fire status changes when a report arrives
         buttons.add(commandButton("FIRE", ALERT, controller::activateFire));
         buttons.add(commandButton("TEST ALARM", Color.DARK_GRAY, controller::testAlarm));
-        buttons.add(commandButton("Reset Fire", Color.DARK_GRAY, controller::resetFire));
+        buttons.add(commandButton("RESET FIRE", Color.DARK_GRAY, controller::resetFire));
         panel.add(buttons, BorderLayout.SOUTH);
         return panel;
     }
@@ -211,16 +216,12 @@ public class CommandCenter extends JPanel {
     }
 
     private static JLabel statusLabel(String text, String name) {
-        JLabel label = new JLabel(text, SwingConstants.CENTER);
+        JLabel label = new JLabel("", SwingConstants.CENTER);
         label.setName(name);
         label.setOpaque(true);
         label.setBackground(PANEL);
-        label.setForeground(Color.DARK_GRAY);
         label.setFont(STATUS);
-        label.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(Color.DARK_GRAY, 2),
-            BorderFactory.createEmptyBorder(6, 10, 6, 10)
-        ));
+        showStatus(label, text, false);
         return label;
     }
 
@@ -248,24 +249,13 @@ public class CommandCenter extends JPanel {
     }
 
     private static void showStatus(JLabel label, String text, boolean active) {
+        Color color = active ? ALERT : Color.DARK_GRAY;
         label.setText(text);
-        if (active) {
-            //Alert state: Red text, red border:
-            label.setBackground(PANEL);
-            label.setForeground(ALERT);
-            label.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(ALERT, 2),
-                BorderFactory.createEmptyBorder(6, 10, 6, 10)
-            ));
-        } else {
-            //Normal state: Dark gray text, dark gray border:
-            label.setBackground(PANEL);
-            label.setForeground(Color.DARK_GRAY);
-            label.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(Color.DARK_GRAY, 2),
-                BorderFactory.createEmptyBorder(6, 10, 6, 10)
-            ));
-        }
+        label.setForeground(color);
+        label.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(color, 2),
+            BorderFactory.createEmptyBorder(6, 10, 6, 10)
+        ));
     }
 
     private static void checkElevator(int elevator) {

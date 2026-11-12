@@ -1,55 +1,50 @@
-# CS460-Elevator-Control-System
-Elevator Control System project for CS460 Software Engineering
+# CS460 Elevator Control System
 
-main class is Main
+*Use JDK 25 and run from root:*
 
-Use JDK 25
+```sh
+javac -d out/command-center src/CommandCenter/*.java
+javac -d out/router src/Router/*.java
+```
 
-Compile:
-javac -d out src/SoftwareBus/*.java src/ElevatorController/*.java
+*Start the Command Center:*
 
-Run with a router:
-java -cp out Main localhost 5000
+```sh
+java -cp out/command-center Main
+java -cp out/command-center Main --demo
+java -cp out/command-center Main localhost 5000
+```
 
-Run without a router:
-java -cp out Main
+The dashboard starts in view only mode. Enter `admin!` to enable the controls. Select **Lock** to disable them.
 
-Run the demo:
-java -cp out Main --demo
+*Tests:*
 
+Start the bus test console with `java -cp out/router BusCommands`
 
-tests:
-
-run BusCommands
-
-in its terminal enter these 1 by 1:
+```text
 start 5000
 makeBus localhost 5000
 register 0
 subscribe 0 0 5 1
 subscribe 0 0 6 0
+```
 
-launch Main localhost 5000
+In another terminal, run `java -cp out/command-center Main localhost 5000`
 
-enter these in BusCommands:
-publish 0 0 1 1 7 - elevator 1 moves
-publish 0 0 2 1 1 - elevator 1 opens it doors
-publish 0 0 3 1 0 - elevator 1 shows idle
-publish 0 0 4 1 0 - elevator 1 turns off
+```text
+publish 0 0 1 1 7
+publish 0 0 2 1 1
+publish 0 0 3 1 0
+publish 0 0 4 1 0
+publish 0 0 7 0 0
+publish 0 0 8 1 0
+publish 0 0 9 1 0
+```
+Elevator 1 should move to floor 7, open, show idle, and report that power is off. Fire, weight, and door status should update while the dashboard is locked.
 
-click its power button to turn it on again
-then enter getMsg 0 0 5 1 in BusCommands
-expect 5_1_1
+Unlock the dashboard and check the outgoing commands.
 
-click test alarm
-then enter getMsg 0 0 6 0 in BusCommands
-expect 6_0_1
-
-click reset fire
-then enter getMsg 0 0 6 0 in BusCommands
-expect 6_0_0
-
-publish 0 0 7 0 0 - changes fire status to clear
-publish 0 0 8 1 0 - changes elevator 1 weight to normal
-publish 0 0 9 1 0 - changes elevator 1 door to normal
-
+Turn elevator 1 on -> `getMsg 0 0 5 1` : `5_1_1`
+Select **FIRE** -> `getMsg 0 0 6 0` : `6_0_2`
+Select **TEST ALARM** -> `getMsg 0 0 6 0` : `6_0_1`
+Select **RESET FIRE** -> `getMsg 0 0 6 0` : `6_0_0`

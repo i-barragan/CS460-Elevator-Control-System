@@ -67,7 +67,7 @@ public class ElevatorGridPanel extends JPanel {
 
         // draw cabins above the floor cells so they can move freely between rows
         for (int elevator = 1; elevator <= NUM_ELEVATORS; elevator++) {
-            cars[elevator] = new ElevatorCar(elevator, 1);
+            cars[elevator] = new ElevatorCar(1);
             motions[elevator] = new Motion();
             stage.add(cars[elevator], JLayeredPane.PALETTE_LAYER);
         }
@@ -84,8 +84,12 @@ public class ElevatorGridPanel extends JPanel {
         return panel;
     }
 
-    // record the new floor right away and animation is vusal only
     public void moveElevator(int elevator, int floor) {
+        moveElevator(elevator, floor, true);
+    }
+
+    // infer direction for the demo and for cabins with no direction report yet
+    void moveElevator(int elevator, int floor, boolean inferDirection) {
         checkElevator(elevator);
         if (floor < 1 || floor > NUM_FLOORS) {
             throw new IllegalArgumentException("Floor must be 1-" + NUM_FLOORS + ", got " + floor);
@@ -97,7 +101,9 @@ public class ElevatorGridPanel extends JPanel {
             if (oldFloor == floor) return;
 
             car.setFloor(floor);
-            car.setDirection(floor > oldFloor ? ElevatorCar.Direction.UP : ElevatorCar.Direction.DOWN);
+            if (inferDirection) {
+                car.setDirection(floor > oldFloor ? ElevatorCar.Direction.UP : ElevatorCar.Direction.DOWN);
+            }
             motions[elevator].retarget(floor, System.nanoTime());
             animation.start();
         });

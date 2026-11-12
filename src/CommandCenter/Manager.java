@@ -1,3 +1,5 @@
+import java.awt.GraphicsEnvironment;
+import java.awt.Rectangle;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.Arrays;
@@ -22,6 +24,7 @@ public class Manager implements ElevatorController, AutoCloseable {
     private final SoftwareBus bus;
     private final CommandCenter gui;
     private final ScheduledExecutorService busWorker;
+    private final boolean[] hasDirectionReport = new boolean[ElevatorGridPanel.NUM_ELEVATORS + 1];
     // each manager starts locked and shares its lock state across threads
     private volatile boolean controlsUnlocked;
     private UUID id;
@@ -41,17 +44,20 @@ public class Manager implements ElevatorController, AutoCloseable {
             return thread;
         });
         gui = new CommandCenter(this);
-        busWorker.execute(() -> {
-            id = bus.register();
-            for (int topic : STATUS_TOPICS) {
-                for (int elevator = 1; elevator <= ElevatorGridPanel.NUM_ELEVATORS; elevator++) {
-                    bus.subscribe(id, topic, elevator);
-                }
+        busWorker.scheduleWithFixedDelay(() -> {
+            if (id == null) subscribeToStatus();
+            receiveMessages();
+        }, 0, 50, TimeUnit.MILLISECONDS);
+    }
+
+    private void subscribeToStatus() {
+        id = bus.register();
+        for (int topic : STATUS_TOPICS) {
+            for (int elevator = 1; elevator <= ElevatorGridPanel.NUM_ELEVATORS; elevator++) {
+                bus.subscribe(id, topic, elevator);
             }
-            // fire status covers the whole building, so it uses subtopic 0
-            bus.subscribe(id, ElevatorMessages.FIRE_STATUS, 0);
-            busWorker.scheduleWithFixedDelay(this::receiveMessages, 0, 50, TimeUnit.MILLISECONDS);
-        });
+        }
+        bus.subscribe(id, ElevatorMessages.FIRE_STATUS, 0);
     }
 
     public void run() {
@@ -59,7 +65,7 @@ public class Manager implements ElevatorController, AutoCloseable {
             SwingUtilities.invokeLater(this::run);
             return;
         }
-        if (frame != null) return;
+        if (frame != null || busWorker.isShutdown()) return;
         frame = new JFrame("Elevator Controller");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         frame.addWindowListener(new WindowAdapter() {
@@ -68,8 +74,11 @@ public class Manager implements ElevatorController, AutoCloseable {
                 close();
             }
         });
-        frame.setSize(1920, 1080);
-        frame.setLocationRelativeTo(null);
+        Rectangle desktop = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
+        int width = Math.min(1440, desktop.width);
+        int height = Math.min(900, desktop.height);
+        frame.setBounds(desktop.x + (desktop.width - width) / 2,
+            desktop.y + (desktop.height - height) / 2, width, height);
         frame.add(gui);
         frame.setVisible(true);
     }
@@ -81,7 +90,7 @@ public class Manager implements ElevatorController, AutoCloseable {
             return;
         }
         run();
-        if (demoTimer != null) return;
+        if (demoTimer != null || busWorker.isShutdown()) return;
         ElevatorGridPanel grid = gui.getElevatorGrid();
         Random random = new Random();
         demoTimer = new Timer(1500, event -> {
@@ -100,30 +109,30 @@ public class Manager implements ElevatorController, AutoCloseable {
     }
 
     @Override
-    public boolean unlockControls(char[] password) {
+    public synchronized boolean unlockControls(char[] password) {
         // compare the password as typed and wipe the submitted characters after checking
         boolean accepted = Arrays.equals(CONTROL_PASSWORD, password);
         if (password != null) Arrays.fill(password, '\0');
-        if (accepted) {
-            controlsUnlocked = true;
-            gui.refreshControlAccess(() -> controlsUnlocked);
-        }
-        return accepted;
+        if (!accepted || busWorker.isShutdown()) return false;
+        controlsUnlocked = true;
+        gui.refreshControlAccess(() -> controlsUnlocked);
+        return true;
     }
 
     @Override
-    public void lockControls() {
+    public synchronized void lockControls() {
         // block new commands before updating the dashboard
         controlsUnlocked = false;
         gui.refreshControlAccess(() -> controlsUnlocked);
     }
 
-    private void publish(int topic, int subtopic, int body) {
+    private synchronized void publish(int topic, int subtopic, int body) {
         // reject locked commands before logging or queuing them on the bus
         if (!controlsUnlocked) return;
-        // log outgoing commands
-        System.out.println("GUI sent -> Topic: " + topic + " | Subtopic (Elevator): " + subtopic + " | Body: " + body);
-        busWorker.execute(() -> bus.publish(id, new Message(topic, subtopic, body)));
+        busWorker.execute(() -> {
+            System.out.println("GUI sent -> Topic: " + topic + " | Subtopic: " + subtopic + " | Body: " + body);
+            bus.publish(id, new Message(topic, subtopic, body));
+        });
     }
 
     @Override
@@ -176,7 +185,7 @@ public class Manager implements ElevatorController, AutoCloseable {
         switch (message.topic()) {
             case ElevatorMessages.FLOOR -> {
                 if (value >= 1 && value <= ElevatorGridPanel.NUM_FLOORS) {
-                    grid.moveElevator(elevator, value);
+                    grid.moveElevator(elevator, value, !hasDirectionReport[elevator]);
                 }
             }
             case ElevatorMessages.DOORS -> {
@@ -189,7 +198,10 @@ public class Manager implements ElevatorController, AutoCloseable {
                     case 1 -> ElevatorCar.Direction.UP;
                     default -> null;
                 };
-                if (direction != null) grid.setDirection(elevator, direction);
+                if (direction != null) {
+                    hasDirectionReport[elevator] = true;
+                    grid.setDirection(elevator, direction);
+                }
             }
             case ElevatorMessages.POWER -> {
                 if (value == 0 || value == 1) gui.setPowered(elevator, value == 1);
@@ -207,7 +219,8 @@ public class Manager implements ElevatorController, AutoCloseable {
     }
 
     @Override
-    public void close() {
+    public synchronized void close() {
+        controlsUnlocked = false;
         busWorker.shutdownNow();
         SwingUtilities.invokeLater(() -> {
             if (demoTimer != null) demoTimer.stop();

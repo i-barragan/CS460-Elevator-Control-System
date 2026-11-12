@@ -1,3 +1,4 @@
+import java.awt.Color;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
@@ -20,6 +21,7 @@ public class Main {
         SwingUtilities.invokeLater(() -> {
             try {
                 UIManager.setLookAndFeel(UIManager.getCrossPlatformLookAndFeelClassName());
+                UIManager.put("ToggleButton.select", new Color(65, 76, 88));
             } catch (Exception exception) {
                 exception.printStackTrace();
             }
