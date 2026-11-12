@@ -4,7 +4,20 @@
     // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
     "configurations": [
-
+        {
+            "type": "java",
+            "name": "PublishMain",
+            "request": "launch",
+            "mainClass": "PublishMain",
+            "projectName": "CS460-Elevator-Control-System_fc66f959"
+        },
+        {
+            "type": "java",
+            "name": "SubscribeMain",
+            "request": "launch",
+            "mainClass": "SubscribeMain",
+            "projectName": "CS460-Elevator-Control-System_fc66f959"
+        },
         {
             "type": "java",
             "name": "Run CommandCneter(Network)",
@@ -20,7 +33,8 @@
             "mainClass": "Main",
             "args": "--demo",
             "vmArgs": "--enable-preview"
-        },{
+        },
+        {
             "type": "java",
             "name": "Run SoftwareBus Router",
             "request": "launch",
