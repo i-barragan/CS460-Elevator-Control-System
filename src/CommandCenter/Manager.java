@@ -13,8 +13,8 @@ import javax.swing.*;
 // connects the dashboard to the bus and implements its command interface
 public class Manager implements ElevatorController, AutoCloseable {
     private static final int[] STATUS_TOPICS = {
-        ElevatorMessages.FLOOR, ElevatorMessages.DOORS,
-        ElevatorMessages.DIRECTION, ElevatorMessages.POWER,
+        Topics.FLOOR, Topics.DOORS,
+        Topics.DIRECTION, ElevatorMessages.POWER,
         ElevatorMessages.OVERWEIGHT, ElevatorMessages.DOOR_AJAR
     };
 
