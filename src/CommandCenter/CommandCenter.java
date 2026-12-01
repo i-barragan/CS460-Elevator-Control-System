@@ -112,7 +112,7 @@ public class CommandCenter extends JPanel {
         heading.add(fireStatus, BorderLayout.EAST);
         panel.add(heading, BorderLayout.NORTH);
 
-        JPanel buttons = new JPanel(new GridLayout(1, 3, 10, 0));
+        JPanel buttons = new JPanel(new GridLayout(1, 2, 10, 0));
         buttons.setOpaque(false);
         // these buttons send requests, fire status changes when a report arrives
         buttons.add(commandButton("TEST ALARM", Color.DARK_GRAY, controller::activateFire));

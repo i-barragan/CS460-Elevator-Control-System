@@ -13,9 +13,11 @@ import javax.swing.*;
 // connects the dashboard to the bus and implements its command interface
 public class Manager implements ElevatorController, AutoCloseable {
     private static final int[] STATUS_TOPICS = {
-        Topics.FLOOR, Topics.DOORS,
-        Topics.DIRECTION, ElevatorMessages.POWER,
-        ElevatorMessages.OVERWEIGHT, ElevatorMessages.DOOR_AJAR
+        Topics.ELEVATOR_START, // 1: Power on/off (no separate POWER status topic in TDT)
+        Topics.ARRIVED,        // 2: Floor, Stop/In Motion, Direction
+        Topics.DOOR_STATE,     // 8: Open (1) / Closed (0)
+        Topics.OBSTRUCTION,    // 9: Maps to Door Ajar / Obstruction (On = 1, Off = 0)
+        Topics.OVERWEIGHT      // 10: Overweight (On = 1, Off = 0)
     };
 
     private final SoftwareBus bus;
@@ -52,7 +54,7 @@ public class Manager implements ElevatorController, AutoCloseable {
                 bus.subscribe(id, topic, elevator);
             }
         }
-        bus.subscribe(id, ElevatorMessages.FIRE_STATUS, 0);
+        bus.subscribe(id, Topics.FIRE, 0);
     }
 
     public void run() {
@@ -115,18 +117,17 @@ public class Manager implements ElevatorController, AutoCloseable {
         if (elevator < 1 || elevator > ElevatorGridPanel.NUM_ELEVATORS) {
             throw new IllegalArgumentException("Elevator must be 1-" + ElevatorGridPanel.NUM_ELEVATORS + ", got " + elevator);
         }
-        publish(ElevatorMessages.POWER_COMMAND, elevator, on ? 1 : 0);
+        publish(Topics.ELEVATOR_START, elevator, on ? 0 : 1);
     }
 
-    // fire commands use body 2 to activate, 1 to test, and 0 to reset
     @Override
     public void activateFire() {
-        publish(ElevatorMessages.FIRE_COMMAND, 0, 2);
+        publish(Topics.FIRE, 0, 1);
     }
 
     @Override
     public void resetFire() {
-        publish(ElevatorMessages.FIRE_COMMAND, 0, 0);
+        publish(Topics.FIRE, 0, 0);
     }
 
     private void receiveMessages() {
@@ -135,7 +136,7 @@ public class Manager implements ElevatorController, AutoCloseable {
                 receiveMessages(topic, elevator);
             }
         }
-        receiveMessages(ElevatorMessages.FIRE_STATUS, 0);
+        receiveMessages(Topics.FIRE, 0);
     }
 
     private void receiveMessages(int topic, int subtopic) {
@@ -148,45 +149,40 @@ public class Manager implements ElevatorController, AutoCloseable {
     }
 
     // check the message before forwarding status to the dashboard
-    private void updateStatus(Message message) {
-        ElevatorGridPanel grid = gui.getElevatorGrid();
-        int elevator = message.subtopic();
-        int value = message.body();
-        switch (message.topic()) {
-            case ElevatorMessages.FLOOR -> {
-                if (value >= 1 && value <= ElevatorGridPanel.NUM_FLOORS) {
-                    grid.moveElevator(elevator, value, !hasDirectionReport[elevator]);
-                }
-            }
-            case ElevatorMessages.DOORS -> {
-                if (value == 0 || value == 1) grid.setDoorsOpen(elevator, value == 1);
-            }
-            case ElevatorMessages.DIRECTION -> {
-                ElevatorCar.Direction direction = switch (value) {
-                    case -1 -> ElevatorCar.Direction.DOWN;
-                    case 0 -> ElevatorCar.Direction.IDLE;
-                    case 1 -> ElevatorCar.Direction.UP;
-                    default -> null;
-                };
-                if (direction != null) {
-                    hasDirectionReport[elevator] = true;
-                    grid.setDirection(elevator, direction);
-                }
-            }
-            case ElevatorMessages.POWER -> {
-                if (value == 0 || value == 1) gui.setPowered(elevator, value == 1);
-            }
-            case ElevatorMessages.FIRE_STATUS -> {
-                if (value == 0 || value == 1) gui.setFireActive(value == 1);
-            }
-            case ElevatorMessages.OVERWEIGHT -> {
-                if (value == 0 || value == 1) gui.setOverweight(elevator, value == 1);
-            }
-            case ElevatorMessages.DOOR_AJAR -> {
-                if (value == 0 || value == 1) gui.setDoorAjar(elevator, value == 1);
+private void updateStatus(Message message) {
+    ElevatorGridPanel grid = gui.getElevatorGrid();
+    int elevator = message.subtopic();
+    int value = message.body();
+
+    switch (message.topic()) {
+        case Topics.ELEVATOR_START -> {
+            // TDT 2.1: On = 0, Off = 1
+            if (value == 0 || value == 1) gui.setPowered(elevator, value == 0);
+        }
+        case Topics.ARRIVED -> {
+            // See note below: TDT lists 3 values (Floor, Motion, Direction) for a single int body
+            if (value >= 1 && value <= ElevatorGridPanel.NUM_FLOORS) {
+                grid.moveElevator(elevator, value, !hasDirectionReport[elevator]);
             }
         }
+        case Topics.DOOR_STATE -> {
+            // TDT 2.3: Open = 1, Closed = 0
+            if (value == 0 || value == 1) grid.setDoorsOpen(elevator, value == 1);
+        }
+        case Topics.OBSTRUCTION -> {
+            // TDT 2.3: On = 1, Off = 0
+            if (value == 0 || value == 1) gui.setDoorAjar(elevator, value == 1);
+        }
+        case Topics.OVERWEIGHT -> {
+            // TDT 2.3: On = 1, Off = 0
+            if (value == 0 || value == 1) gui.setOverweight(elevator, value == 1);
+        }
+        case Topics.FIRE -> {
+            // TDT 2.1 says On = 0, Off = 1; TDT 2.6 (Hall Panel) says On = 1
+            if (value == 0 || value == 1) gui.setFireActive(value == 1);
+        }
     }
+}
 
     @Override
     public synchronized void close() {
