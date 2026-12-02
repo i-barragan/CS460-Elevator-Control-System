@@ -1,0 +1,48 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Compile Router",
+      "type": "shell",
+      "command": "export JAVA_HOME=$(/usr/libexec/java_home -v 25) && mkdir -p bin/router && $JAVA_HOME/bin/javac -d bin/router src/Router/*.java",
+      "problemMatcher": []
+    },
+    {
+      "label": "Compile CommandCenter",
+      "type": "shell",
+      "command": "export JAVA_HOME=$(/usr/libexec/java_home -v 25) && mkdir -p bin/commandcenter && $JAVA_HOME/bin/javac -d bin/commandcenter src/CommandCenter/*.java",
+      "problemMatcher": []
+    },
+    {
+      "label": "Run SoftwareBus Router",
+      "type": "shell",
+      "dependsOn": "Compile Router",
+      "command": "export JAVA_HOME=$(/usr/libexec/java_home -v 25) && (echo 'start 8080'; sleep 1; echo 'makeBus localhost 8080'; cat) | $JAVA_HOME/bin/java -cp bin/router BusCommands",
+      "isBackground": true,
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "Run CommandCenter (Network)",
+      "type": "shell",
+      "dependsOn": "Compile CommandCenter",
+      "command": "export JAVA_HOME=$(/usr/libexec/java_home -v 25) && sleep 3 && $JAVA_HOME/bin/java -cp bin/commandcenter Main localhost 8080",
+      "isBackground": true,
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "Run All",
+      "dependsOn": [
+        "Run SoftwareBus Router",
+        "Run CommandCenter (Network)"
+      ],
+      "dependsOrder": "parallel",
+      "problemMatcher": []
+    }
+  ]
+}
