@@ -1,5 +1,3 @@
-package SoftwareBus;
-
 import java.util.UUID;
 
 public sealed interface RouterMsg {
@@ -31,7 +29,7 @@ public sealed interface RouterMsg {
             case "PUBLISH" -> new Publish(UUID.fromString(parts[1]), Message.fromString(parts[2]));
             case "VALID_PUBLISH" -> new Valid_Publish(UUID.fromString(parts[1]), Boolean.parseBoolean(parts[2]));
             case "SEND_MESSAGE" -> new SendMessage(Message.fromString(parts[1]));
-            default -> throw new IllegalStateException("Unexpected SoftwareBus.SoftwareBus.RouterMsg: " + msg);
+            default -> throw new IllegalStateException("Unexpected RouterMsg: " + msg);
         };
     }
 }

@@ -16,6 +16,7 @@
             "request": "launch",
             "mainClass": "SubscribeMain",
         },
+        
         {
             "type": "java",
             "name": "Run CommandCneter(Network)",

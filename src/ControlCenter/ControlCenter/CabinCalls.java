@@ -1,8 +1,3 @@
-package ControlCenter;
-
-import SoftwareBus.Message;
-import SoftwareBus.Topics;
-import SoftwareBus.SoftwareBus;
 import java.util.*;
 
 public class CabinCalls {
@@ -32,11 +27,7 @@ public class CabinCalls {
         pendingRequests.get(elevator).add(floor);
 
         //publish cabin call press
-        Message message = new Message(
-                Topics.FLOOR_BUTTON,
-                elevator,
-                new int[]{floor}
-        );
+        Message message = new Message(Topics.FLOOR_BUTTON, elevator, floor);
 
         bus.publish(id, message);
     }
@@ -53,12 +44,9 @@ public class CabinCalls {
         for (int elevator = 1; elevator <= Manager.NUM_ELEVATORS; elevator++) {
             Message message;
             while ((message = bus.getMsg(id, Topics.FLOOR_BUTTON, elevator)) != null) {
-                int[] body = message.body();
-                if (body.length > 0) {
-                    int floor = body[0];
-                    if (floor >= 1 && floor <= Manager.NUM_FLOORS) {
-                        pendingRequests.get(elevator).add(floor);
-                    }
+                int floor = message.body();
+                if (floor >= 1 && floor <= Manager.NUM_FLOORS) {
+                    pendingRequests.get(elevator).add(floor);
                 }
             }
         }
@@ -81,11 +69,7 @@ public class CabinCalls {
     //clear cabin button
     public void clearButton(int elevator, int button) {
         //publish clear button
-        Message message = new Message(
-                Topics.CLEAR_BUTTON,
-                elevator,
-                new int[]{button}
-        );
+        Message message = new Message(Topics.CLEAR_BUTTON, elevator, button);
 
         bus.publish(id, message);
     }

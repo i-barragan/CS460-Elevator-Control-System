@@ -8,6 +8,23 @@
       "problemMatcher": []
     },
     {
+      "label": "Compile ControlCenter",
+      "type": "shell",
+      "command": "export JAVA_HOME=$(/usr/libexec/java_home -v 25) && mkdir -p bin/controlcenter && find src/ControlCenter -name '*.java' -exec $JAVA_HOME/bin/javac -d bin/controlcenter {} +",
+      "problemMatcher": []
+    },
+    {
+      "label": "Run ControlCenter",
+      "type": "shell",
+      "dependsOn": "Compile ControlCenter",
+      "command": "export JAVA_HOME=$(/usr/libexec/java_home -v 25) && sleep 3 && $JAVA_HOME/bin/java -cp bin/controlcenter Main localhost 8080",
+      "isBackground": true,
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
       "label": "Compile CommandCenter",
       "type": "shell",
       "command": "export JAVA_HOME=$(/usr/libexec/java_home -v 25) && mkdir -p bin/commandcenter && $JAVA_HOME/bin/javac -d bin/commandcenter src/CommandCenter/*.java",
@@ -39,7 +56,8 @@
       "label": "Run All",
       "dependsOn": [
         "Run SoftwareBus Router",
-        "Run CommandCenter (Network)"
+        "Run CommandCenter (Network)",
+        "Run ControlCenter"
       ],
       "dependsOrder": "parallel",
       "problemMatcher": []

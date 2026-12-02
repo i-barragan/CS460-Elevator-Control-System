@@ -1,8 +1,3 @@
-package ControlCenter;
-
-import SoftwareBus.Topics;
-import SoftwareBus.Message;
-import SoftwareBus.SoftwareBus;
 import java.util.*;
 
 public class FloorPanels {
@@ -32,11 +27,7 @@ public class FloorPanels {
         if (pendingRequests.add(request)) {
             int directionValue = direction == Direction.UP ? 1 : 2;
 
-            Message message = new Message(
-                    Topics.REQUEST,
-                    floor,
-                    new int[]{directionValue}
-            );
+            Message message = new Message(Topics.REQUEST, floor, directionValue);
 
             bus.publish(id, message);
         }
@@ -52,17 +43,15 @@ public class FloorPanels {
         for (int floor = 1; floor <= Manager.NUM_FLOORS; floor++) {
             Message message;
             while ((message = bus.getMsg(id, Topics.REQUEST, floor)) != null) {
-                int[] body = message.body();
-                if (body.length >0) {
-                    Direction direction = null;
-                    if (body[0] == 1) {
-                        direction = Direction.UP;
-                    } else if (body[0] == 2) {
-                        direction = Direction.DOWN;
-                    }
-                    if (direction != null) {
-                        pendingRequests.add(floor + " " + direction);
-                    }
+                int body = message.body();
+                Direction direction = null;
+                if (body == 1) {
+                    direction = Direction.UP;
+                } else if (body == 2) {
+                    direction = Direction.DOWN;
+                }
+                if (direction != null) {
+                    pendingRequests.add(floor + " " + direction);
                 }
             }
         }
@@ -93,10 +82,7 @@ public class FloorPanels {
         } else {
             pendingRequests.remove(request);
             int directionValue = direction == Direction.UP ? 1 : 2;
-            Message message = new Message (
-                    Topics.CLEAR_BUTTON,
-                    floor, new int[]{directionValue}
-            );
+            Message message = new Message(Topics.CLEAR_BUTTON, floor, directionValue);
             bus.publish(id, message);
         }
     }

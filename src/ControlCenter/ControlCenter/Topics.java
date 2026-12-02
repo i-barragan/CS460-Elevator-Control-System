@@ -1,5 +1,3 @@
-package SoftwareBus;
-
 /**
  * Class that contains values for all topics.
  */

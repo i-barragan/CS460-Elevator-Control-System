@@ -1,8 +1,3 @@
-package ControlCenter;
-
-import SoftwareBus.Topics;
-import SoftwareBus.Message;
-import SoftwareBus.SoftwareBus;
 import java.util.UUID;
 
 public class FireAlarm {
@@ -32,10 +27,7 @@ public class FireAlarm {
     public void pollFireStatus() {
         Message message;
         while ((message = bus.getMsg(id, Topics.FIRE, 0)) != null) {
-            int[] body = message.body();
-            if (body.length > 0) {
-                active = body[0] != 0;
-            }
+            active = message.body() != 0;
         }
     }
 
@@ -44,12 +36,7 @@ public class FireAlarm {
     }
 
     private void publishFireStatus() {
-        Message message = new Message(
-                Topics.FIRE,
-                0,
-                new int[]{active ? 1 : 0}
-        );
-
+        Message message = new Message(Topics.FIRE, 0, active ? 1 : 0);
         bus.publish(id, message);
     }
 }

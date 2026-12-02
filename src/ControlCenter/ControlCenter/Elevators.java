@@ -1,9 +1,3 @@
-package ControlCenter;
-
-import SoftwareBus.Topics;
-import SoftwareBus.Message;
-import SoftwareBus.SoftwareBus;
-
 import java.util.NavigableSet;
 import java.util.TreeSet;
 import java.util.UUID;
@@ -64,11 +58,7 @@ public class Elevators {
             direction[elevator] = Direction.STOPPED;
         }
 
-        Message message = new Message(
-                Topics.GO_TO,
-                elevator,
-                new int[]{floor}
-        );
+        Message message = new Message(Topics.GO_TO, elevator, floor);
 
         bus.publish(id, message);
     }
@@ -108,11 +98,7 @@ public class Elevators {
     }
 
     private void publishGoTo(int elevator, int floor) {
-        Message message = new Message(
-                Topics.GO_TO,
-                elevator,
-                new int[]{floor}
-        );
+        Message message = new Message(Topics.GO_TO, elevator, floor);
         bus.publish(id, message);
     }
 
@@ -185,11 +171,7 @@ public class Elevators {
         if (currentFloor[elevator] != floor) {
             return;
         }
-        Message message = new Message (
-                Topics.SERVICE,
-                elevator,
-                new int[]{floor}
-        );
+        Message message = new Message(Topics.SERVICE, elevator, floor);
         bus.publish(id, message);
     }
 
@@ -212,12 +194,8 @@ public class Elevators {
         for (int elevator = 1; elevator <= Manager.NUM_ELEVATORS; elevator++) {
             Message message;
             while((message = bus.getMsg(id, Topics.ARRIVED, elevator)) != null) {
-                int[] body = message.body();
-
-                if (body.length > 0) {
-                    int floor = body[0];
-                    updateCurrentFloor(elevator, floor);
-                }
+                int floor = message.body();
+                updateCurrentFloor(elevator, floor);
             }
         }
     }

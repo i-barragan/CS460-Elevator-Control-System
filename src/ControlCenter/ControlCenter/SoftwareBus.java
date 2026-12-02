@@ -1,13 +1,8 @@
-package SoftwareBus;
-
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -21,12 +16,12 @@ public class SoftwareBus {
     private volatile boolean isSetUp = false;
 
     /**
-     * Creates a stand alone SoftwareBus.SoftwareBus not connected to any routers
+     * Creates a stand alone SoftwareBus not connected to any routers
      */
     public SoftwareBus(){}
 
     /**
-     * Creates a SoftwareBus.SoftwareBus that is connected to a router. This bus will communicate with other
+     * Creates a SoftwareBus that is connected to a router. This bus will communicate with other
      * buses over this connected router.
      */
     public SoftwareBus(String routerIp, int routerPort){
@@ -145,7 +140,7 @@ public class SoftwareBus {
      * @param id int - your id to get message
      * @param topic String - topic of message to get
      * @param subtopic int - subtopic of message to get
-     * @return SoftwareBus.SoftwareBus.Message of found.
+     * @return Message of found.
      */
     public Message getMsg(UUID id, int topic, int subtopic){
         List<Message> list = idAndMsg.get(id);
