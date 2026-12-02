@@ -1,10 +1,21 @@
-
-
 ### Running the project
 
-There are 3 separate processes. All need to use the same port. The mocks is only used when testing without the full system.
-- `bus/BusCommands`: the software bus router. You need to start this process first. After starting, type `start <port>`
-in the terminal to start the router on the given port. Other processes accept port as a CLI arg that defaults to 7150 if omitted.
-- `gui/GuiMain`: the motion mechanics system and GUI. Accepts port as a CLI argument.
-- `motionmechanics/MockMotionController`: a development mock that sends commands to the motion mechanics subsystem.
-  You. don't need to run this unless you're testing/debugging. 
+Simulates the motor and shaft sensors for each elevator. Needs the router running first.
+
+`Main` runs without a window (no JavaFX needed) and simulates all 4 elevators:
+
+```sh
+javac --module-path $PATH_TO_FX --add-modules javafx.controls -d bin/elevatormotion src/ElevatorMotion/*.java
+java -cp bin/elevatormotion Main localhost 8080              # elevators 1-4
+```
+
+`GuiMain` shows one elevator in the simulation window. Don't run the same elevator in both, so leave it out
+of `Main`:
+
+```sh
+java -cp bin/elevatormotion Main localhost 8080 2 3 4
+java --module-path $PATH_TO_FX --add-modules javafx.controls -cp bin/elevatormotion GuiMain localhost 8080 1
+```
+
+- Listens for `MOTION_COMMAND` (subtopic = elevator).
+- Publishes `ALIGNMENT` and `STOPPED` back to the Elevator Controller.
