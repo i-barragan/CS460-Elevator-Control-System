@@ -1,10 +1,15 @@
 ### Running the project
-There are 3 separate processes. All need to use the same port. The mocks are only used when testing without the full system.
-- `BusCommands` is the software bus router. After running it, enter `start <port<>` into the shell to start
-the router on the given port. Both the Elevator Controller and Motion Mechanics to port 7150 but accept a port as CLI arg.
-- `Manager` is the main ElevatorController entry point. Needs to be started **after** the bus router.
-- `ManualControlCenter` or `MockControlCenter`: testing/development mocks. You only need to run these if you're debugging/devloping.
-  - `ManualControlCenter` accepts Service and GoTo commands from STDIN.
-  - `MockControlCenter` issues random Service and GoTo commands.
-- The motion simulator needs to be running, see https://github.com/cg-tree/Elevator-Motion-Simulations-Mechanics.
-If you're already running `BusCommands` (i.e. the bus router) here, don't run it again there.
+
+Runs the Elevator Controller for all 4 elevators. Needs the router running first, and Elevator Motion running
+for the cabins to actually move.
+
+```sh
+javac -d bin/elevatorcontroller src/ElevatorController/*.java
+java -cp bin/elevatorcontroller Main localhost 8080          # elevators 1-4
+java -cp bin/elevatorcontroller Main localhost 8080 1 2      # only elevators 1 and 2
+```
+
+- Listens for `GO_TO` and `SERVICE` from the Control Center (subtopic = elevator).
+- Sends `MOTION_COMMAND` to Elevator Motion and reads `ALIGNMENT` / `STOPPED` back.
+- Publishes `ARRIVED` (body = floor number) when it passes or stops at a floor, `BEEP` when it stops,
+  and `MOVE_DOOR` to open/close the doors.
