@@ -31,7 +31,8 @@ public class Topics {
     // Control Center:
     public static final int GO_TO = 16;
     public static final int SERVICE = 17;
-    public static final int CLEAR_BUTTON = 18;
+    public static final int CLEAR_BUTTON = 18;        // cabin button light off: subtopic elevator, body floor
+    public static final int HALL_CLEAR_BUTTON = 19;   // hall button light off: subtopic floor, body 1 up / 2 down
 
     // Command Center and Hall Panel
     public static final int FIRE = 911;

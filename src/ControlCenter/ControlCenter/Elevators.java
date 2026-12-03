@@ -26,6 +26,7 @@ public class Elevators {
         pendingStops = new NavigableSet[numberOfElevators + 1];
 
         for (int i = 1; i <= numberOfElevators; i++) {
+            bus.subscribe(id, Topics.ELEVATOR_START, i);
             bus.subscribe(id, Topics.ARRIVED, i);
             currentFloor[i] = 1;
             serviceFloor[i] = 1;
@@ -40,6 +41,24 @@ public class Elevators {
         if (!validElevator(elevator)) return;
 
         powered[elevator] = on;
+        if (!on) {
+            // finish the current trip, then stay there; drop the rest of the route
+            pendingStops[elevator].clear();
+        }
+        // DEBUG PRINT
+        System.out.println("Elevator " + elevator + ": Power " + (on ? "ON" : "OFF"));
+    }
+
+    // receive power on/off from the Command Center (TDT: On = 0, Off = 1)
+    public void pollPower() {
+        for (int elevator = 1; elevator <= Manager.NUM_ELEVATORS; elevator++) {
+            Message message;
+            while ((message = bus.getMsg(id, Topics.ELEVATOR_START, elevator)) != null) {
+                if (message.body() == 0 || message.body() == 1) {
+                    setPower(elevator, message.body() == 0);
+                }
+            }
+        }
     }
 
     //destination command
@@ -70,15 +89,19 @@ public class Elevators {
         if (floor < 1 || floor > Manager.NUM_FLOORS) {
             return;
         }
-        // ignore duplicate requests for existing stop
-        if (!pendingStops[elevator].add(floor)) {
-            return;
+        boolean added = pendingStops[elevator].add(floor);
+        if (added) {
+            // DEBUG PRINT
+            System.out.println("Elevator " + elevator + ": Added floor " + floor + " to its route.");
         }
-        // DEBUG PRINT
-        System.out.println("Elevator " + elevator + ": Added floor " + floor + " to its route.");
         // if elevator is idle, move toward destination
+        // (also for a duplicate, so stops left over from a fire recall still get dispatched)
         if (direction[elevator] == Direction.STOPPED) {
             dispatchNextStop(elevator);
+            return;
+        }
+        // ignore duplicate requests for existing stop
+        if (!added) {
             return;
         }
         // if moving UP, check if new stop is between current floor and destination
@@ -231,6 +254,10 @@ public class Elevators {
         if (floor < 1 || floor > Manager.NUM_FLOORS) return;
 
         currentFloor[elevator] = floor;
+        // reached a destination that isn't a route stop (fire recall): elevator is idle again
+        if (floor == serviceFloor[elevator] && !pendingStops[elevator].contains(floor)) {
+            direction[elevator] = Direction.STOPPED;
+        }
         // DEBUG PRINT
         System.out.println("Elevator " + elevator + ": Arrived at floor " + floor);
     }

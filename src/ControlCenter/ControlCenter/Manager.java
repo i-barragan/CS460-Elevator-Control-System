@@ -45,7 +45,11 @@ public class Manager {
     private void cycle() {
         // 1. receive incoming messages
         fireAlarm.pollFireStatus();
+        elevators.pollPower();
         elevators.pollArrivals();
+
+        // hall calls assigned to an elevator that was turned off go back to be reassigned
+        assignedFloorCalls.values().removeIf(e -> !elevators.isPoweredOn(e));
         cabinCalls.pollRequests();
         floorPanels.pollRequests();
 
@@ -174,8 +178,8 @@ public class Manager {
         }
         // remember which elevator is responsible for this request
         assignedFloorCalls.put(request, elevator);
-        // send elevator to requested floor
-        sendTo(elevator, floor);
+        // add the floor as a stop so the elevator services it (opens doors, clears the call) on arrival
+        elevators.addStop(elevator, floor);
     }
 
     // move an elevator to a floor.

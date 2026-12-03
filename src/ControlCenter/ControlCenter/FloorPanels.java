@@ -82,7 +82,7 @@ public class FloorPanels {
         } else {
             pendingRequests.remove(request);
             int directionValue = direction == Direction.UP ? 1 : 2;
-            Message message = new Message(Topics.CLEAR_BUTTON, floor, directionValue);
+            Message message = new Message(Topics.HALL_CLEAR_BUTTON, floor, directionValue);
             bus.publish(id, message);
         }
     }
