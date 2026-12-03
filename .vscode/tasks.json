@@ -53,11 +53,94 @@
       }
     },
     {
+      "label": "Compile ElevatorController",
+      "type": "shell",
+      "command": "export JAVA_HOME=$(/usr/libexec/java_home -v 25) && mkdir -p bin/elevatorcontroller && find src/ElevatorController -name '*.java' -exec $JAVA_HOME/bin/javac -d bin/elevatorcontroller {} +",
+      "problemMatcher": []
+    },
+    {
+      "label": "Run ElevatorController",
+      "type": "shell",
+      "dependsOn": "Compile ElevatorController",
+      "command": "export JAVA_HOME=$(/usr/libexec/java_home -v 25) && sleep 3 && $JAVA_HOME/bin/java -cp bin/elevatorcontroller Main localhost 8080",
+      "isBackground": true,
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "Compile ElevatorMotion",
+      "type": "shell",
+      "command": "export JAVA_HOME=$(/usr/libexec/java_home -v 25) && FX=${PATH_TO_FX:-$HOME/javafx-sdk-25/lib} && mkdir -p bin/elevatormotion && find src/ElevatorMotion -name '*.java' -exec $JAVA_HOME/bin/javac --module-path \"$FX\" --add-modules javafx.controls -d bin/elevatormotion {} +",
+      "problemMatcher": []
+    },
+    {
+      "label": "Run ElevatorMotion",
+      "type": "shell",
+      "dependsOn": "Compile ElevatorMotion",
+      "command": "export JAVA_HOME=$(/usr/libexec/java_home -v 25) && sleep 3 && $JAVA_HOME/bin/java -cp bin/elevatormotion Main localhost 8080",
+      "isBackground": true,
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "Run ElevatorMotion GUI (Elevator 1)",
+      "type": "shell",
+      "dependsOn": "Compile ElevatorMotion",
+      "command": "export JAVA_HOME=$(/usr/libexec/java_home -v 25) && FX=${PATH_TO_FX:-$HOME/javafx-sdk-25/lib} && sleep 3 && $JAVA_HOME/bin/java -cp bin/elevatormotion Main localhost 8080 2 3 4 & $JAVA_HOME/bin/java --module-path \"$FX\" --add-modules javafx.controls -cp bin/elevatormotion GuiMain localhost 8080 1",
+      "isBackground": true,
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "Compile Panels",
+      "type": "shell",
+      "command": "export JAVA_HOME=$(/usr/libexec/java_home -v 25) && FX=${PATH_TO_FX:-$HOME/javafx-sdk-25/lib} && mkdir -p bin/panels && $JAVA_HOME/bin/javac --module-path \"$FX\" --add-modules javafx.controls,javafx.media -d bin/panels src/Panels/*.java",
+      "problemMatcher": []
+    },
+    {
+      "label": "Run Panels",
+      "type": "shell",
+      "dependsOn": "Compile Panels",
+      "command": "export JAVA_HOME=$(/usr/libexec/java_home -v 25) && FX=${PATH_TO_FX:-$HOME/javafx-sdk-25/lib} && sleep 3 && $JAVA_HOME/bin/java --module-path \"$FX\" --add-modules javafx.controls,javafx.media -cp bin/panels Main localhost 8080",
+      "isBackground": true,
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
+      "label": "Compile Door",
+      "type": "shell",
+      "command": "export JAVA_HOME=$(/usr/libexec/java_home -v 25) && FX=${PATH_TO_FX:-$HOME/javafx-sdk-25/lib} && mkdir -p bin/door && $JAVA_HOME/bin/javac --module-path \"$FX\" --add-modules javafx.controls -d bin/door src/Door/*.java",
+      "problemMatcher": []
+    },
+    {
+      "label": "Run Door",
+      "type": "shell",
+      "dependsOn": "Compile Door",
+      "command": "export JAVA_HOME=$(/usr/libexec/java_home -v 25) && FX=${PATH_TO_FX:-$HOME/javafx-sdk-25/lib} && sleep 3 && $JAVA_HOME/bin/java --module-path \"$FX\" --add-modules javafx.controls -cp bin/door Main localhost 8080",
+      "isBackground": true,
+      "presentation": {
+        "panel": "dedicated",
+        "reveal": "always"
+      }
+    },
+    {
       "label": "Run All",
       "dependsOn": [
         "Run SoftwareBus Router",
         "Run CommandCenter (Network)",
-        "Run ControlCenter"
+        "Run ControlCenter",
+        "Run ElevatorController",
+        "Run ElevatorMotion",
+        "Run Door",
+        "Run Panels"
       ],
       "dependsOrder": "parallel",
       "problemMatcher": []
