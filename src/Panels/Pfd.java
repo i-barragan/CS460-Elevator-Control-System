@@ -1,8 +1,13 @@
 /**
- * Values and bus topics used by the passenger facing devices.
+ * Values used by the passenger facing devices.
  *
- * Every command and event in the document's APIs has a topic here. The topic numbers are
- * placeholders until the full system assigns its own; change them here.
+ * The panels use the shared topics in Topics.java:
+ *   publish  FLOOR_BUTTON (elevator, floor), KEY_STATUS (elevator, KeyPosition),
+ *            REQUEST (floor, 1 up / 2 down), FIRE (0, 1)
+ *   listen   ARRIVED (elevator, floor), GO_TO and SERVICE (elevator, destination floor),
+ *            CLEAR_BUTTON (elevator, floor), HALL_CLEAR_BUTTON (floor, 1 up / 2 down),
+ *            BEEP (elevator, floor), BUZZER and OVERWEIGHT (elevator, 1 on / 0 off),
+ *            ELEVATOR_START (elevator, 0 on / 1 off), FIRE (0, 1 on / 0 off)
  */
 public final class Pfd {
 
@@ -15,35 +20,6 @@ public final class Pfd {
     public enum KeyPosition { NORMAL, MANUAL }
 
     public enum Message { NONE, MANUAL, OVERLOAD, FIRE, OFF }
-
-    // Cabin panel commands (controller to panel). Subtopic: elevator 1 to 4, or 0 for every cabin.
-    public static final int CABIN_SET_FLOOR = 100;            // body: floor
-    public static final int CABIN_SET_DIRECTION = 101;        // body: Direction
-    public static final int CABIN_SET_MESSAGE = 102;          // body: Message
-    public static final int CABIN_SET_BUTTON_LIGHT = 103;     // body: floor to turn on, or -floor to turn off
-    public static final int CABIN_CLEAR_BUTTON_LIGHTS = 104;  // body: unused
-    public static final int CABIN_SET_BUZZER = 105;           // body: 1 on, 0 off
-
-    // Cabin panel events (panel to controller). Subtopic: elevator 1 to 4.
-    public static final int CABIN_FLOOR_BUTTON_PRESSED = 110; // body: floor
-    public static final int CABIN_KEY_SWITCH = 111;           // body: KeyPosition
-
-    // Hall panel elevator rows (controller to panel). Every floor shows the same rows,
-    // so these go to every hall panel. Subtopic: elevator 1 to 4.
-    public static final int HALL_SET_ELEVATOR_FLOOR = 200;          // body: floor
-    public static final int HALL_SET_ELEVATOR_DIRECTION = 201;      // body: Direction
-    public static final int HALL_SET_ELEVATOR_OUT_OF_SERVICE = 202; // body: 1 on, 0 off
-
-    // Hall panel commands (controller to panel). Subtopic: floor 1 to 10, or 0 for every floor.
-    public static final int HALL_SET_UP_LIGHT = 210;    // body: 1 on, 0 off
-    public static final int HALL_SET_DOWN_LIGHT = 211;  // body: 1 on, 0 off
-    public static final int HALL_SET_FIRE_LIGHT = 212;  // body: 1 on, 0 off
-    public static final int HALL_PLAY_CHIME = 213;      // body: unused
-
-    // Hall panel events (panel to controller). Subtopic: floor 1 to 10.
-    public static final int HALL_UP_BUTTON_PRESSED = 220;   // body: unused
-    public static final int HALL_DOWN_BUTTON_PRESSED = 221; // body: unused
-    public static final int HALL_FIRE_ALARM_PRESSED = 222;  // body: unused
 
     private Pfd() {
     }

@@ -1,5 +1,3 @@
-package Protocol;
-
 /**
  * defines constants used for communication between Door subsystem and
  * other ECS components. Also provides identifiers for door movement
@@ -10,10 +8,15 @@ public final class DoorProtocol {
     private DoorProtocol() {}
 
     // door commands carried in SoftwareBus messages
+    // (MOVE_DOOR body, same values the Elevator Controller sends: 1 open, 0 close)
     public static final int OPEN = 1;
-    public static final int CLOSE = 2;
+    public static final int CLOSE = 0;
 
-    // internal door states reported through SoftwareBus
+    // DOOR_STATE body the rest of the system reads: 1 = open (any amount), 0 = fully closed
+    public static final int BUS_OPEN = 1;
+    public static final int BUS_CLOSED = 0;
+
+    // internal door states (the Manager turns these into BUS_OPEN / BUS_CLOSED)
     public static final int OPENING = 1;
     public static final int CLOSING = 2;
     public static final int FULLY_OPEN = 3;

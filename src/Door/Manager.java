@@ -1,14 +1,3 @@
-package Harness;
-
-import Simulator.DoorGUIMain;
-import Simulator.DoorSensor;
-import SoftwareBus.SoftwareBus;
-import SoftwareBus.Message;
-import SoftwareBus.Topics;
-import Protocol.DoorProtocol;
-import Simulator.DoorController;
-import Simulator.DoorSimulatorMain;
-import javafx.application.Application;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.util.Duration;
@@ -37,6 +26,13 @@ public class Manager {
     private DoorController controller;
     private DoorGUIMain gui;
     private Timeline busPoller;
+    private Timeline statusReporter;
+
+    // last reported values, sent again every STATUS_EVERY_MS so late subscribers get them
+    private static final int STATUS_EVERY_MS = 2000;
+    private int doorState = DoorProtocol.FULLY_CLOSED;
+    private boolean obstructed = false;
+    private boolean overweight = false;
 
     // constructor
     public Manager(
@@ -63,8 +59,8 @@ public class Manager {
         this.doorSpeed = doorSpeed;
     }
 
-    // start Door subsystem
-    public void start() {
+    // start Door subsystem using a door GUI that's already built
+    public void start(DoorGUIMain doorGui) {
         // register Manager with SoftwareBus
         managerId = bus.register();
         System.out.println(
@@ -79,9 +75,8 @@ public class Manager {
                 Topics.MOVE_DOOR,
                 elevator
         );
-        // configure and launch Door GUI
-        DoorSimulatorMain.configure(elevator, this::initializeDoor);
-        Application.launch(DoorSimulatorMain.class);
+        // connect the GUI and controller, then start polling the bus
+        initializeDoor(doorGui);
     }
 
     // connect GUI and DoorController
@@ -98,6 +93,24 @@ public class Manager {
         controller.start();
         // begin receiving SoftwareBus messages
         startBusPolling();
+        startStatusReports();
+    }
+
+    // report door, obstruction and overweight status now and every STATUS_EVERY_MS
+    private void startStatusReports() {
+        statusReporter = new Timeline(
+                new KeyFrame(
+                        Duration.ZERO,
+                        event -> {
+                            publishBusDoorState();
+                            publishSensorStatus(Topics.OBSTRUCTION, obstructed);
+                            publishSensorStatus(Topics.OVERWEIGHT, overweight);
+                        }
+                ),
+                new KeyFrame(Duration.millis(STATUS_EVERY_MS))
+        );
+        statusReporter.setCycleCount(Timeline.INDEFINITE);
+        statusReporter.play();
     }
 
     // start periodic SoftwareBus polling
@@ -125,17 +138,10 @@ public class Manager {
                 topic,
                 elevator
         )) != null) {
-            int[] body = message.body();
-            if (body == null || body.length == 0) {
-                System.err.println(
-                        "[DoorManager] Received an empty message for topic "
-                                + topic
-                );
-                continue;
-            }
+            int body = message.body();
             switch (topic) {
                 case Topics.MOVE_DOOR ->
-                        executeDoorCommand(body[0]);
+                        executeDoorCommand(body);
                 default ->
                         System.err.println(
                                 "[DoorManager] Unexpected topic: " + topic
@@ -188,10 +194,16 @@ public class Manager {
             return;
         }
         switch (sensor) {
-            case OBSTRUCTION ->
-                    publishSensorStatus(Topics.OBSTRUCTION, active);
-            case OVERLOAD ->
-                    publishSensorStatus(Topics.OVERWEIGHT, active);
+            case OBSTRUCTION -> {
+                obstructed = active;
+                publishSensorStatus(Topics.OBSTRUCTION, active);
+                logSensor("obstruction", active);
+            }
+            case OVERLOAD -> {
+                overweight = active;
+                publishSensorStatus(Topics.OVERWEIGHT, active);
+                logSensor("overweight", active);
+            }
             default -> {
                 // door position sensors are handled separately
             }
@@ -215,12 +227,12 @@ public class Manager {
         Message message = new Message(
                 topic,
                 elevator,
-                new int[]{status}
+                status
         );
         bus.publish(managerId, message);
-        String sensorName = topic == Topics.OBSTRUCTION
-                ? "obstruction"
-                : "overweight";
+    }
+
+    private void logSensor(String sensorName, boolean active) {
         System.out.println(
                 "[DoorManager] Published " + sensorName
                         + " sensor status: "
@@ -230,21 +242,38 @@ public class Manager {
 
     // publish door state changes through SoftwareBus
     private void publishDoorStatus(int state) {
-        Message message = new Message(
-                Topics.DOOR_STATE,
-                elevator,
-                new int[]{state}
-        );
-        bus.publish(managerId, message);
+        doorState = state;
+        publishBusDoorState();
         System.out.println(
-                "[DoorManager] Published door state: " + message
+                "[DoorManager] Elevator " + elevator + " door state: " + stateName(state)
         );
+    }
+
+    // the rest of the system only needs open (any amount) or fully closed
+    private void publishBusDoorState() {
+        int body = doorState == DoorProtocol.FULLY_CLOSED
+                ? DoorProtocol.BUS_CLOSED
+                : DoorProtocol.BUS_OPEN;
+        bus.publish(managerId, new Message(Topics.DOOR_STATE, elevator, body));
+    }
+
+    private static String stateName(int state) {
+        return switch (state) {
+            case DoorProtocol.OPENING -> "OPENING";
+            case DoorProtocol.CLOSING -> "CLOSING";
+            case DoorProtocol.FULLY_OPEN -> "FULLY OPEN";
+            case DoorProtocol.FULLY_CLOSED -> "FULLY CLOSED";
+            default -> "STOPPED";
+        };
     }
 
     // stop Door subsystem
     public void stop() {
         if (busPoller != null) {
             busPoller.stop();
+        }
+        if (statusReporter != null) {
+            statusReporter.stop();
         }
         if (controller != null) {
             controller.stop();

@@ -1,4 +1,5 @@
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 import javafx.application.Application;
@@ -14,50 +15,28 @@ import javafx.stage.Screen;
 import javafx.stage.Stage;
 
 /**
- * Starts the software bus and the test harness. The hall panel and each cabin panel are
- * opened in their own windows from the console, or all four cabin panels can share one
- * window (type "help" for the commands).
+ * Connects the panels to the software bus router and opens the hall panel and the cabin panels.
+ * The hall panel window has arrows to change floors, the cabin panel window has arrows to change elevators.
  *
+ * Usage: Main <router-ip> <router-port>
  */
-public class Main extends Application implements TestHarness.Windows {
+public class Main extends Application {
 
-    private final SoftwareBus bus = new SoftwareBus();
+    private SoftwareBus bus;
     private final Map<String, Stage> windows = new HashMap<>();
 
     @Override
     public void start(Stage unused) {
-        // Windows are opened from the console, so keep running while none are open
-        Platform.setImplicitExit(false);
-        new TestHarness(bus, this).start();
-    }
-
-    @Override
-    public void openHall() {
-        Platform.runLater(() -> show("hall", 0, "Hall Panel", () -> new HallPanelSelector(bus, 1)));
-    }
-
-    @Override
-    public void openCabin(int elevator) {
-        Platform.runLater(() -> show("cabin " + elevator, elevator, "Cabin Panel - Elevator " + elevator,
-                () -> new CabinPanel(bus, elevator)));
-    }
-
-    @Override
-    public void openCabins() {
-        Platform.runLater(() -> show("cabins", 1, "Cabin Panels", () -> new CabinPanelSelector(bus, 1)));
-    }
-
-    @Override
-    public void openAll() {
-        openHall();
-        for (int elevator = 1; elevator <= Pfd.ELEVATORS; elevator++) {
-            openCabin(elevator);
+        List<String> args = getParameters().getRaw();
+        if (args.size() != 2) {
+            System.err.println("Usage: Main <router-ip> <router-port>");
+            Platform.exit();
+            return;
         }
-    }
-
-    @Override
-    public void quit() {
-        Platform.exit();
+        bus = new SoftwareBus(args.get(0), Integer.parseInt(args.get(1)));
+        show("hall", 0, "Hall Panel", () -> new HallPanelSelector(bus, 1));
+        show("cabins", 1, "Cabin Panels", () -> new CabinPanelSelector(bus, 1));
+        System.out.println("Panels started.");
     }
 
     /**

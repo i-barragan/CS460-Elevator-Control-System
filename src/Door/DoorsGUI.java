@@ -1,12 +1,9 @@
-package Simulator;
-
 import javafx.scene.Group;
 import javafx.scene.layout.Pane;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Line;
 import javafx.scene.shape.Rectangle;
 
-import static Simulator.DoorGrid.*;
 
 public class DoorsGUI extends Pane implements DoorPanels {
 
@@ -21,24 +18,24 @@ public class DoorsGUI extends Pane implements DoorPanels {
     public DoorsGUI() {
         setStyle("-fx-background-color: transparent;");
 
-        double width = px(PANEL_WIDTH_CELLS);
-        double height = px(DOOR_HEIGHT_CELLS);
-        double top = y(OPENING_TOP_ROW);
+        double width = DoorGrid.px(DoorGrid.PANEL_WIDTH_CELLS);
+        double height = DoorGrid.px(DoorGrid.DOOR_HEIGHT_CELLS);
+        double top = DoorGrid.y(DoorGrid.OPENING_TOP_ROW);
 
-        leftDoor = createPanel(OPENING_LEFT_COL);
+        leftDoor = createPanel(DoorGrid.OPENING_LEFT_COL);
 
 
-        rightDoor = createPanel(CENTER_COL);
+        rightDoor = createPanel(DoorGrid.CENTER_COL);
 
         //vertical details on each panel
         leftSeam = new Line(
-                x(OPENING_LEFT_COL) + width - 3, top,
-                x(OPENING_LEFT_COL) + width - 3, top + height
+                DoorGrid.x(DoorGrid.OPENING_LEFT_COL) + width - 3, top,
+                DoorGrid.x(DoorGrid.OPENING_LEFT_COL) + width - 3, top + height
         );
 
         rightSeam = new Line(
-                x(CENTER_COL) + 3, top,
-                x(CENTER_COL) + 3, top + height
+                DoorGrid.x(DoorGrid.CENTER_COL) + 3, top,
+                DoorGrid.x(DoorGrid.CENTER_COL) + 3, top + height
         );
 
         leftSeam.setStroke(Color.web("#89939d"));
@@ -57,10 +54,10 @@ public class DoorsGUI extends Pane implements DoorPanels {
     //creates door panel
     private Rectangle createPanel(int col) {
         Rectangle panel = new Rectangle(
-                x(col),
-                y(OPENING_TOP_ROW),
-                px(PANEL_WIDTH_CELLS),
-                px(DOOR_HEIGHT_CELLS)
+                DoorGrid.x(col),
+                DoorGrid.y(DoorGrid.OPENING_TOP_ROW),
+                DoorGrid.px(DoorGrid.PANEL_WIDTH_CELLS),
+                DoorGrid.px(DoorGrid.DOOR_HEIGHT_CELLS)
         );
 
         panel.setFill(Color.web("#c7cdd3"));
@@ -78,7 +75,7 @@ public class DoorsGUI extends Pane implements DoorPanels {
     @Override
     public void setOpenAmount(double amount) {
         double clamped = Math.max(0.0, Math.min(1.0, amount));
-        double shift = px(PANEL_WIDTH_CELLS) * clamped;
+        double shift = DoorGrid.px(DoorGrid.PANEL_WIDTH_CELLS) * clamped;
 
         leftDoor.setTranslateX(-shift);
         leftSeam.setTranslateX(-shift);

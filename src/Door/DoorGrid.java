@@ -1,5 +1,3 @@
-package Simulator;
-
 public final class DoorGrid {
 
     private DoorGrid() {}

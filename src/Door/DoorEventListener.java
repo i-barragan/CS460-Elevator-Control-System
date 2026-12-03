@@ -1,5 +1,3 @@
-package Simulator;
-
 @FunctionalInterface
 public interface DoorEventListener {
 

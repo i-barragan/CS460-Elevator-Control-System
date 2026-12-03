@@ -1,79 +1,240 @@
-import java.util.ArrayDeque;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.Queue;
-import java.util.Set;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.PrintWriter;
+import java.net.Socket;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
-/**
- * Software bus that passes messages between the subsystems.
- *
- * Each subsystem registers to get an id, subscribes to the topics it wants, and then
- * publishes messages or picks up the ones waiting for it. There is one queue for every
- * id, topic, and subtopic it subscribed to. The bus does not know about any particular
- * topic; it just delivers them.
- *
- * Subtopic 0 means "all": a message published with subtopic 0 goes to every subscriber
- * of that topic, and subscribing with subtopic 0 receives every subtopic of that topic.
- *
- * Safe to use from more than one thread.
- */
 public class SoftwareBus {
+    // Class for the software bus for project 2
 
-    /** Subtopic for a message to everyone, or a subscription to every subtopic. */
-    public static final int ALL = 0;
+    private boolean connectedToRouter = false;
+    private final Map<UUID, List<Message>> idAndMsg =  new ConcurrentHashMap<>();
+    private final Map<Identifier, Set<UUID>> topicAndSubscribers = new ConcurrentHashMap<>();
+    private RouterHandler routerHandler;
+    private volatile boolean isSetUp = false;
 
     /**
-     * The message on the software bus. Has a topic, a subtopic, and an integer body.
-     * Topic and subtopic are 2 bytes each and the body is 4, so a message is 8 bytes.
+     * Creates a stand alone SoftwareBus not connected to any routers
      */
-    public record BusMessage(int topic, int subtopic, int body) {
+    public SoftwareBus(){}
 
-        public BusMessage {
-            if (topic < 0 || topic > Short.MAX_VALUE || subtopic < 0 || subtopic > Short.MAX_VALUE) {
-                throw new IllegalArgumentException("topic and subtopic must be from 0 to " + Short.MAX_VALUE);
+    /**
+     * Creates a SoftwareBus that is connected to a router. This bus will communicate with other
+     * buses over this connected router.
+     */
+    public SoftwareBus(String routerIp, int routerPort){
+        connectedToRouter = true;
+        routerHandler = new RouterHandler(routerIp, routerPort);
+        new Thread(routerHandler).start();
+    }
+
+    /**
+     * Register as a subsystem connected to this software bus. Returns your corresponding id.
+     * @return int id
+     */
+    public UUID register(){
+        // If Connected to a router we confirm if UUID is unique between all software buses
+        if(connectedToRouter){
+            while (!isSetUp) {
+                Thread.onSpinWait();
+            }
+            boolean valid_id = false;
+            UUID unique_id = null;
+            while(!valid_id){
+                unique_id = UUID.randomUUID();
+                if(isSetUp){
+                    routerHandler.sendOut(new RouterMsg.Valid_UUID(unique_id));
+                }
+                boolean valid_msg = false;
+                RouterMsg msgTrue;
+                RouterMsg msgFalse;
+                while(!valid_msg){
+                    msgTrue =  routerHandler.getRouterMsg(new RouterMsg.Valid_Resp_UUID(unique_id, true));
+                    msgFalse =  routerHandler.getRouterMsg(new RouterMsg.Valid_Resp_UUID(unique_id, false));
+                    if(msgTrue != null || msgFalse != null){
+                        valid_msg = true;
+                    }
+                    if(msgTrue != null && msgFalse == null){
+                        valid_id = true;
+                    }
+                }
+            }
+            idAndMsg.put(unique_id, new CopyOnWriteArrayList<>());
+            return unique_id;
+        } else {
+            UUID unique_id = UUID.randomUUID();
+            idAndMsg.put(unique_id, new CopyOnWriteArrayList<>());
+            return unique_id;
+        }
+    }
+
+    /**
+     * Subscribe to a given topic and subtopic. When a subsystem publishes with that given topic
+     * and subtopic a message will be added to the corresponding queue of the given id.
+     * @param id int - id of who is subscribing
+     * @param topic String - topic you are subscribing to
+     * @param subtopic int - subtopic you are subscribing to
+     */
+    public void subscribe(UUID id, int topic, int subtopic){
+        Identifier ident = new Identifier(topic, subtopic);
+        /*
+        if the ident (topic and subtopic) is not already in the set, make a new set and add it to the hashmap with ident
+        as the key, finally return the set mapped to ident. Else just return the set mapped to ident. Then add
+        id(subscriber) to the set.
+        Written this way to make it thread safe.
+         */
+
+        topicAndSubscribers.computeIfAbsent(ident, key -> ConcurrentHashMap.newKeySet()).add(id);
+    }
+
+    /**
+     * Publish a given message from a given id
+     * @param id int - id of publisher
+     * @param message - message being sent to subscribers
+     */
+    public void publish(UUID id, Message message){
+        // If router is connected we check if id is valid between all software buses
+        if(connectedToRouter){
+            RouterMsg msgTrue = null;
+            RouterMsg msgFalse = null;
+            routerHandler.sendOut(new RouterMsg.Publish(id, message));
+            boolean valid_resp = false;
+            while(!valid_resp){
+                msgTrue =  routerHandler.getRouterMsg(new RouterMsg.Valid_Publish(id, true));
+                msgFalse = routerHandler.getRouterMsg(new RouterMsg.Valid_Publish(id, false));
+                if(msgTrue != null || msgFalse != null){
+                    valid_resp = true;
+                }
+            }
+            if(msgTrue != null && msgFalse == null){
+                Identifier ident = new Identifier(message.topic(),  message.subtopic());
+                if(topicAndSubscribers.containsKey(ident)){
+                    Set<UUID> set = topicAndSubscribers.get(ident);
+                    for(UUID i : set){
+                        idAndMsg.get(i).add(message);
+                    }
+                }
+            } else {
+                System.err.println("Id: " + id + " not registered");
+            }
+        } else {
+            if(!idAndMsg.containsKey(id)){
+                System.out.println("Id: " + id + " not registered");
+                return;
+            }
+            Identifier ident = new Identifier(message.topic(),  message.subtopic());
+            if(topicAndSubscribers.containsKey(ident)){
+                Set<UUID> set = topicAndSubscribers.get(ident);
+                for(UUID i : set){
+                    idAndMsg.get(i).add(message);
+                }
             }
         }
     }
 
-    private record Subscription(int id, int topic, int subtopic) {
-    }
-
-    private final Set<Integer> registered = new HashSet<>();
-    private final Map<Subscription, Queue<BusMessage>> queues = new LinkedHashMap<>();
-    private int nextId = 1;
-
-    /** Registers with the bus and returns the id to use for every other call. */
-    public synchronized int register() {
-        registered.add(nextId);
-        return nextId++;
-    }
-
-    public synchronized void subscribe(int id, int topic, int subtopic) {
-        checkRegistered(id);
-        queues.putIfAbsent(new Subscription(id, topic, subtopic), new ArrayDeque<>());
-    }
-
-    public synchronized void publish(int id, BusMessage message) {
-        checkRegistered(id);
-        for (Map.Entry<Subscription, Queue<BusMessage>> entry : queues.entrySet()) {
-            Subscription s = entry.getKey();
-            if (s.topic() == message.topic()
-                    && (s.subtopic() == ALL || message.subtopic() == ALL || s.subtopic() == message.subtopic())) {
-                entry.getValue().add(message);
+    /**
+     * Gets the oldest message in queue of the given id that have the given topic and
+     * subtopic. Removes and returns this message if found. Returns null otherwise.
+     * @param id int - your id to get message
+     * @param topic String - topic of message to get
+     * @param subtopic int - subtopic of message to get
+     * @return Message of found.
+     */
+    public Message getMsg(UUID id, int topic, int subtopic){
+        List<Message> list = idAndMsg.get(id);
+        for(Message s : list){
+            if(s.topic() == (topic) && s.subtopic() == subtopic){
+                list.remove(s);
+                return s;
             }
         }
+        return null;
     }
 
-    /** Returns the next message waiting for this subscription, or null if there is none. */
-    public synchronized BusMessage getMessage(int id, int topic, int subtopic) {
-        Queue<BusMessage> queue = queues.get(new Subscription(id, topic, subtopic));
-        return queue == null ? null : queue.poll();
-    }
+    /**
+     * Class to handle the router connection and messages being sent between this bus and the router.
+     */
+    private class RouterHandler implements Runnable{
+        private String routerIp;
+        private int routerPort;
+        private PrintWriter out;
+        private final List<RouterMsg> msgs = new CopyOnWriteArrayList<>();
 
-    private void checkRegistered(int id) {
-        if (!registered.contains(id)) {
-            throw new IllegalArgumentException("id " + id + " is not registered with the bus");
+        public RouterHandler(String routerIp, int routerPort){
+            this.routerIp = routerIp;
+            this.routerPort = routerPort;
+        }
+
+        @Override
+        public void run() {
+            try(Socket socket = new Socket(routerIp, routerPort);
+            PrintWriter out = new PrintWriter(socket.getOutputStream(), true);
+            BufferedReader in = new BufferedReader(new InputStreamReader(socket.getInputStream()))){
+                this.out = out;
+
+                out.println(new RouterMsg.Connected().encode());
+                String line;
+                RouterMsg msg;
+                if((line = in.readLine()) != null){
+                    if((msg = RouterMsg.parse(line)) instanceof  RouterMsg.Connected){
+                        System.out.println("Connected");
+                    }
+                }
+
+                isSetUp = true;
+                while((line = in.readLine()) != null){
+                    msg = RouterMsg.parse(line);
+                    switch (msg){
+                        case RouterMsg.SendMessage(var message) -> {
+                            Identifier ident = new Identifier(message.topic(),  message.subtopic());
+                            if(topicAndSubscribers.containsKey(ident)){
+                                Set<UUID> set = topicAndSubscribers.get(ident);
+                                for(UUID i : set){
+                                    idAndMsg.get(i).add(message);
+                                }
+                            }
+                        }
+                        case RouterMsg.Valid_Resp_UUID(var id, var valid) -> {
+                            msgs.add(msg);
+                        }
+                        case RouterMsg.Valid_Publish(var id, var valid) -> {
+                            msgs.add(msg);
+                        }
+                        default ->  {
+                            System.err.println("Unknown msg");
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        }
+
+        /**
+         * Send a router message out to the other buses over the router
+         * @param msg message to send
+         */
+        public void sendOut(RouterMsg msg){
+            out.println(msg.encode());
+        }
+
+        /**
+         * Searches and returns a router message if it was sent from the router otherwise returns null
+         * @param msg message to search for
+         * @return router message of null if not found
+         */
+        public RouterMsg getRouterMsg(RouterMsg msg){
+            for (RouterMsg routerMsg : msgs) {
+                if(routerMsg.equals(msg)){
+                    msgs.remove(msg);
+                    return routerMsg;
+                }
+            }
+            return null;
         }
     }
+
+    private record Identifier(int topic, int subtopic){}
 }

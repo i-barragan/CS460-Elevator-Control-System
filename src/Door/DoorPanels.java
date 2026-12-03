@@ -1,5 +1,3 @@
-package Simulator;
-
 import javafx.scene.Node;
 
 

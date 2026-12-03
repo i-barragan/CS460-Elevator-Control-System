@@ -1,3 +1,4 @@
+import java.util.UUID;
 import javafx.animation.PauseTransition;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -27,7 +28,7 @@ public class HallPanel extends VBox {
     static final double HEADER_HEIGHT = 75;
 
     private final SoftwareBus bus;
-    private final int busId;
+    private final UUID busId;
     private final int floor;
 
     private final ElevatorRow[] rows = new ElevatorRow[Pfd.ELEVATORS + 1];
@@ -88,10 +89,14 @@ public class HallPanel extends VBox {
 
         chimeLight.setOnFinished(e -> speaker.setSounding(fireOn ? PanelParts.RED : null));
 
-        PanelParts.listen(bus, busId, floor, this::handle,
-                Pfd.HALL_SET_UP_LIGHT, Pfd.HALL_SET_DOWN_LIGHT, Pfd.HALL_SET_FIRE_LIGHT, Pfd.HALL_PLAY_CHIME);
-        PanelParts.listen(bus, busId, SoftwareBus.ALL, this::handle,
-                Pfd.HALL_SET_ELEVATOR_FLOOR, Pfd.HALL_SET_ELEVATOR_DIRECTION, Pfd.HALL_SET_ELEVATOR_OUT_OF_SERVICE);
+        // Hall button lights for this floor
+        PanelParts.listen(bus, busId, floor, this::handle, Topics.HALL_CLEAR_BUTTON);
+        // Every floor shows every elevator's row, and chimes when one of them arrives here
+        for (int id = 1; id <= Pfd.ELEVATORS; id++) {
+            PanelParts.listen(bus, busId, id, this::handle,
+                    Topics.ARRIVED, Topics.GO_TO, Topics.SERVICE, Topics.ELEVATOR_START, Topics.BEEP);
+        }
+        PanelParts.listen(bus, busId, 0, this::handle, Topics.FIRE);
     }
 
     public int getFloor() {
@@ -153,35 +158,64 @@ public class HallPanel extends VBox {
 
     private void upButtonPressed() {
         upButton.setLit(true);
-        bus.publish(busId, new SoftwareBus.BusMessage(Pfd.HALL_UP_BUTTON_PRESSED, floor, 0));
+        bus.publish(busId, new Message(Topics.REQUEST, floor, 1));
     }
 
     private void downButtonPressed() {
         downButton.setLit(true);
-        bus.publish(busId, new SoftwareBus.BusMessage(Pfd.HALL_DOWN_BUTTON_PRESSED, floor, 0));
+        bus.publish(busId, new Message(Topics.REQUEST, floor, 2));
     }
 
     private void fireAlarmPressed() {
         setFireLight(true);
-        bus.publish(busId, new SoftwareBus.BusMessage(Pfd.HALL_FIRE_ALARM_PRESSED, floor, 0));
+        bus.publish(busId, new Message(Topics.FIRE, 0, 1));
     }
 
-    private void handle(SoftwareBus.BusMessage m) {
+    private void handle(Message m) {
+        int id = m.subtopic();
         switch (m.topic()) {
-            case Pfd.HALL_SET_ELEVATOR_FLOOR -> setElevatorFloor(m.subtopic(), m.body());
-            case Pfd.HALL_SET_ELEVATOR_DIRECTION -> {
-                Pfd.Direction dir = Pfd.decode(Pfd.Direction.class, m.body());
-                if (dir != null) {
-                    setElevatorDirection(m.subtopic(), dir);
+            case Topics.ARRIVED -> {
+                setElevatorFloor(id, m.body());
+                showDirection(id);
+            }
+            case Topics.GO_TO, Topics.SERVICE -> {
+                if (validElevator(id) && Pfd.validFloor(m.body())) {
+                    rows[id].destination = m.body();
+                    showDirection(id);
                 }
             }
-            case Pfd.HALL_SET_ELEVATOR_OUT_OF_SERVICE -> setElevatorOutOfService(m.subtopic(), m.body() != 0);
-            case Pfd.HALL_SET_UP_LIGHT -> setUpLight(m.body() != 0);
-            case Pfd.HALL_SET_DOWN_LIGHT -> setDownLight(m.body() != 0);
-            case Pfd.HALL_SET_FIRE_LIGHT -> setFireLight(m.body() != 0);
-            case Pfd.HALL_PLAY_CHIME -> playChime();
+            // On = 0, Off = 1 (same as the Command Center)
+            case Topics.ELEVATOR_START -> setElevatorOutOfService(id, m.body() == 1);
+            case Topics.BEEP -> {
+                if (m.body() == floor) {
+                    playChime();
+                }
+            }
+            case Topics.HALL_CLEAR_BUTTON -> {
+                if (m.body() == 1) {
+                    setUpLight(false);
+                } else if (m.body() == 2) {
+                    setDownLight(false);
+                }
+            }
+            case Topics.FIRE -> setFireLight(m.body() != 0);
             default -> {
             }
+        }
+    }
+
+    /** Arrow points toward the floor that elevator was sent to, and turns off once it's there. */
+    private void showDirection(int id) {
+        if (!validElevator(id) || rows[id].outOfService) {
+            return;
+        }
+        ElevatorRow row = rows[id];
+        if (row.destination > row.floor) {
+            setElevatorDirection(id, Pfd.Direction.UP);
+        } else if (row.destination < row.floor) {
+            setElevatorDirection(id, Pfd.Direction.DOWN);
+        } else {
+            setElevatorDirection(id, Pfd.Direction.NONE);
         }
     }
 
@@ -202,6 +236,7 @@ public class HallPanel extends VBox {
         private final Polygon up = PanelParts.arrow(true, 44);
         private final Polygon down = PanelParts.arrow(false, 44);
         private int floor = 1;
+        private int destination = 1;
         private Pfd.Direction direction = Pfd.Direction.NONE;
         private boolean outOfService;
 

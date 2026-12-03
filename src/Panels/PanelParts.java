@@ -1,3 +1,4 @@
+import java.util.UUID;
 import java.util.function.Consumer;
 
 import javafx.animation.Animation;
@@ -102,14 +103,14 @@ final class PanelParts {
     }
 
     /** Polls the bus for the given topics on the JavaFX thread and hands each message to the handler. */
-    static void listen(SoftwareBus bus, int id, int subtopic, Consumer<SoftwareBus.BusMessage> handler, int... topics) {
+    static void listen(SoftwareBus bus, UUID id, int subtopic, Consumer<Message> handler, int... topics) {
         for (int topic : topics) {
             bus.subscribe(id, topic, subtopic);
         }
         Timeline poll = new Timeline(new KeyFrame(Duration.millis(30), e -> {
             for (int topic : topics) {
-                SoftwareBus.BusMessage message;
-                while ((message = bus.getMessage(id, topic, subtopic)) != null) {
+                Message message;
+                while ((message = bus.getMsg(id, topic, subtopic)) != null) {
                     handler.accept(message);
                 }
             }

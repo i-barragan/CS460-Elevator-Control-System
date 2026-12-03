@@ -1,5 +1,3 @@
-package Simulator;
-
 public enum DoorSensor {
     FULLY_OPEN_LEFT,
     FULLY_CLOSED,

@@ -1,5 +1,3 @@
-package Simulator;
-
 import javafx.application.Platform;
 import javafx.scene.Cursor;
 import javafx.scene.Group;
@@ -15,7 +13,6 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import static Simulator.DoorGrid.*;
 
 
 public class DoorGUIMain {
@@ -57,52 +54,52 @@ public class DoorGUIMain {
     // the main application displays it
     public void makeGUI() {
         root.setStyle("-fx-background-color: #f6f6f4;");
-        root.setPrefSize(WIDTH_PX, HEIGHT_PX);
+        root.setPrefSize(DoorGrid.WIDTH_PX, DoorGrid.HEIGHT_PX);
         // Grid
-        for (int c = 0; c <= COLS; c++) {
+        for (int c = 0; c <= DoorGrid.COLS; c++) {
             grid.getChildren().add(
-                    line(x(c), 0, x(c), HEIGHT_PX, GRID, 1)
+                    line(DoorGrid.x(c), 0, DoorGrid.x(c), DoorGrid.HEIGHT_PX, GRID, 1)
             );
         }
-        for (int r = 0; r <= ROWS; r++) {
+        for (int r = 0; r <= DoorGrid.ROWS; r++) {
             grid.getChildren().add(
-                    line(0, y(r), WIDTH_PX, y(r), GRID, 1)
+                    line(0, DoorGrid.y(r), DoorGrid.WIDTH_PX, DoorGrid.y(r), GRID, 1)
             );
         }
         // Wall, doorway, and floor
         Rectangle wall = rect(
-                LEFT_POCKET_COL,
-                HEADER_TOP_ROW,
-                RIGHT_POCKET_END_COL - LEFT_POCKET_COL,
-                OPENING_BOTTOM_ROW - HEADER_TOP_ROW,
+                DoorGrid.LEFT_POCKET_COL,
+                DoorGrid.HEADER_TOP_ROW,
+                DoorGrid.RIGHT_POCKET_END_COL - DoorGrid.LEFT_POCKET_COL,
+                DoorGrid.OPENING_BOTTOM_ROW - DoorGrid.HEADER_TOP_ROW,
                 WALL
         );
         Rectangle doorway = rect(
-                OPENING_LEFT_COL,
-                OPENING_TOP_ROW,
-                DOOR_WIDTH_CELLS,
-                DOOR_HEIGHT_CELLS,
+                DoorGrid.OPENING_LEFT_COL,
+                DoorGrid.OPENING_TOP_ROW,
+                DoorGrid.DOOR_WIDTH_CELLS,
+                DoorGrid.DOOR_HEIGHT_CELLS,
                 DARK
         );
         Line floor = line(
-                x(1),
-                y(OPENING_BOTTOM_ROW),
-                x(COLS - 1),
-                y(OPENING_BOTTOM_ROW),
+                DoorGrid.x(1),
+                DoorGrid.y(DoorGrid.OPENING_BOTTOM_ROW),
+                DoorGrid.x(DoorGrid.COLS - 1),
+                DoorGrid.y(DoorGrid.OPENING_BOTTOM_ROW),
                 DARK,
                 3
         );
         doorLayer.getChildren().setAll(panels.getNode());
 
         // Fully open / fully closed markers
-        openLeft = marker(LEFT_POCKET_COL);
-        closed = marker(CENTER_COL);
-        openRight = marker(RIGHT_POCKET_END_COL);
+        openLeft = marker(DoorGrid.LEFT_POCKET_COL);
+        closed = marker(DoorGrid.CENTER_COL);
+        openRight = marker(DoorGrid.RIGHT_POCKET_END_COL);
 
         // Obstruction indicator
-        double cx = x(CENTER_COL);
-        double cy = y(OBSTRUCTION_ROW);
-        double r = px(1.2);
+        double cx = DoorGrid.x(DoorGrid.CENTER_COL);
+        double cy = DoorGrid.y(DoorGrid.OBSTRUCTION_ROW);
+        double r = DoorGrid.px(1.2);
 
         obstruction = new Circle(cx, cy, r);
         obstruction.setStroke(DARK);
@@ -140,10 +137,10 @@ public class DoorGUIMain {
 
         // overload indicator
         overload = rect(
-                OVERLOAD_LEFT_COL,
-                OVERLOAD_TOP_ROW,
-                OVERLOAD_RIGHT_COL - OVERLOAD_LEFT_COL,
-                OVERLOAD_ROWS,
+                DoorGrid.OVERLOAD_LEFT_COL,
+                DoorGrid.OVERLOAD_TOP_ROW,
+                DoorGrid.OVERLOAD_RIGHT_COL - DoorGrid.OVERLOAD_LEFT_COL,
+                DoorGrid.OVERLOAD_ROWS,
                 Color.WHITE
         );
         overload.setStroke(DARK);
@@ -152,8 +149,8 @@ public class DoorGUIMain {
 
         overloadText = text(
                 "Overload",
-                CENTER_COL - 1.6,
-                OVERLOAD_TOP_ROW + 1.25,
+                DoorGrid.CENTER_COL - 1.6,
+                DoorGrid.OVERLOAD_TOP_ROW + 1.25,
                 14
         );
         overloadText.setMouseTransparent(true);
@@ -170,7 +167,7 @@ public class DoorGUIMain {
         });
 
         // status
-        status = text("", 1, ROWS - 2.2, 14);
+        status = text("", 1, DoorGrid.ROWS - 2.2, 14);
         root.getChildren().addAll(
                 grid,
                 wall,
@@ -180,9 +177,9 @@ public class DoorGUIMain {
                 openLeft,
                 closed,
                 openRight,
-                text("open", LEFT_POCKET_COL - 0.9, SENSOR_ROW - 0.6, 12),
-                text("closed", CENTER_COL - 1.2, SENSOR_ROW - 0.6, 12),
-                text("open", RIGHT_POCKET_END_COL - 0.9, SENSOR_ROW - 0.6, 12),
+                text("open", DoorGrid.LEFT_POCKET_COL - 0.9, DoorGrid.SENSOR_ROW - 0.6, 12),
+                text("closed", DoorGrid.CENTER_COL - 1.2, DoorGrid.SENSOR_ROW - 0.6, 12),
+                text("open", DoorGrid.RIGHT_POCKET_END_COL - 0.9, DoorGrid.SENSOR_ROW - 0.6, 12),
                 obstructionButton,
                 overloadButton,
                 status
@@ -295,7 +292,7 @@ public class DoorGUIMain {
                         on ? "OVERWEIGHT ACTIVE" : "Overload"
                 );
                 overloadText.setX(
-                        x(CENTER_COL)
+                        DoorGrid.x(DoorGrid.CENTER_COL)
                                 - overloadText.getLayoutBounds().getWidth() / 2
                 );
             }
@@ -303,13 +300,13 @@ public class DoorGUIMain {
     }
 
     private static Polygon marker(double col) {
-        double cx = x(col);
-        double y0 = y(SENSOR_ROW);
-        double s = px(0.5);
+        double cx = DoorGrid.x(col);
+        double y0 = DoorGrid.y(DoorGrid.SENSOR_ROW);
+        double s = DoorGrid.px(0.5);
         Polygon p = new Polygon(
                 cx - s, y0,
                 cx + s, y0,
-                cx, y0 + px(0.9)
+                cx, y0 + DoorGrid.px(0.9)
         );
         p.setStroke(DARK);
         return p;
@@ -322,10 +319,10 @@ public class DoorGUIMain {
             double h,
             Color fill) {
         Rectangle r = new Rectangle(
-                x(col),
-                y(row),
-                px(w),
-                px(h)
+                DoorGrid.x(col),
+                DoorGrid.y(row),
+                DoorGrid.px(w),
+                DoorGrid.px(h)
         );
         r.setFill(fill);
         return r;
@@ -349,7 +346,7 @@ public class DoorGUIMain {
             double col,
             double row,
             double size) {
-        Text t = new Text(x(col), y(row), s);
+        Text t = new Text(DoorGrid.x(col), DoorGrid.y(row), s);
         t.setFont(Font.font("System", size));
         t.setFill(DARK);
         return t;
@@ -376,10 +373,10 @@ public class DoorGUIMain {
     }
 
     public double getWidth() {
-        return WIDTH_PX;
+        return DoorGrid.WIDTH_PX;
     }
 
     public double getHeight() {
-        return HEIGHT_PX;
+        return DoorGrid.HEIGHT_PX;
     }
 }

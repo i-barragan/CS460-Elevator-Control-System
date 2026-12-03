@@ -1,3 +1,4 @@
+import java.util.UUID;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Cursor;
@@ -26,7 +27,7 @@ public class CabinPanel extends VBox {
     private static final double KEY_ANGLE = 35;
 
     private final SoftwareBus bus;
-    private final int busId;
+    private final UUID busId;
     private final int elevator;
 
     private final Label floorLabel = PanelParts.label("1", 40, PanelParts.TEXT);
@@ -39,8 +40,14 @@ public class CabinPanel extends VBox {
     private final Sound.Loop buzzer = new Sound.Loop(Sound.BUZZER_FILE);
 
     private int floor = 1;
+    private int destination = 1;
     private Pfd.Message message = Pfd.Message.NONE;
     private Pfd.KeyPosition key = Pfd.KeyPosition.NORMAL;
+
+    // What the message line can show. Highest priority wins: OFF, FIRE, OVERLOAD, MANUAL.
+    private boolean poweredOff;
+    private boolean fire;
+    private boolean overloaded;
 
     public CabinPanel(SoftwareBus bus, int elevator) {
         super(22);
@@ -87,8 +94,9 @@ public class CabinPanel extends VBox {
         setMaxSize(USE_PREF_SIZE, USE_PREF_SIZE);
 
         PanelParts.listen(bus, busId, elevator, this::handle,
-                Pfd.CABIN_SET_FLOOR, Pfd.CABIN_SET_DIRECTION, Pfd.CABIN_SET_MESSAGE,
-                Pfd.CABIN_SET_BUTTON_LIGHT, Pfd.CABIN_CLEAR_BUTTON_LIGHTS, Pfd.CABIN_SET_BUZZER);
+                Topics.ARRIVED, Topics.GO_TO, Topics.SERVICE, Topics.CLEAR_BUTTON,
+                Topics.BUZZER, Topics.OVERWEIGHT, Topics.ELEVATOR_START);
+        PanelParts.listen(bus, busId, 0, this::handle, Topics.FIRE);
     }
 
     public int getElevator() {
@@ -147,33 +155,67 @@ public class CabinPanel extends VBox {
 
     private void floorButtonPressed(int floor) {
         buttons[floor].setLit(true);
-        bus.publish(busId, new SoftwareBus.BusMessage(Pfd.CABIN_FLOOR_BUTTON_PRESSED, elevator, floor));
+        bus.publish(busId, new Message(Topics.FLOOR_BUTTON, elevator, floor));
     }
 
     private void keySwitchMode(Pfd.KeyPosition mode) {
-        bus.publish(busId, new SoftwareBus.BusMessage(Pfd.CABIN_KEY_SWITCH, elevator, mode.ordinal()));
+        bus.publish(busId, new Message(Topics.KEY_STATUS, elevator, mode.ordinal()));
     }
 
-    private void handle(SoftwareBus.BusMessage m) {
+    private void handle(Message m) {
         switch (m.topic()) {
-            case Pfd.CABIN_SET_FLOOR -> setFloor(m.body());
-            case Pfd.CABIN_SET_DIRECTION -> {
-                Pfd.Direction dir = Pfd.decode(Pfd.Direction.class, m.body());
-                if (dir != null) {
-                    setDirection(dir);
+            case Topics.ARRIVED -> {
+                setFloor(m.body());
+                showDirection();
+            }
+            case Topics.GO_TO, Topics.SERVICE -> {
+                if (Pfd.validFloor(m.body())) {
+                    destination = m.body();
+                    showDirection();
                 }
             }
-            case Pfd.CABIN_SET_MESSAGE -> {
-                Pfd.Message msg = Pfd.decode(Pfd.Message.class, m.body());
-                if (msg != null) {
-                    setMessage(msg);
-                }
+            case Topics.CLEAR_BUTTON -> setButtonLight(m.body(), false);
+            case Topics.BUZZER -> setBuzzer(m.body() != 0);
+            case Topics.OVERWEIGHT -> {
+                overloaded = m.body() != 0;
+                showMessage();
             }
-            case Pfd.CABIN_SET_BUTTON_LIGHT -> setButtonLight(Math.abs(m.body()), m.body() > 0);
-            case Pfd.CABIN_CLEAR_BUTTON_LIGHTS -> clearButtonLights();
-            case Pfd.CABIN_SET_BUZZER -> setBuzzer(m.body() != 0);
+            case Topics.ELEVATOR_START -> {
+                // On = 0, Off = 1 (same as the Command Center)
+                poweredOff = m.body() == 1;
+                showMessage();
+            }
+            case Topics.FIRE -> {
+                fire = m.body() != 0;
+                showMessage();
+            }
             default -> {
             }
+        }
+    }
+
+    /** Arrow points toward the floor the Control Center sent us to, and turns off once we're there. */
+    private void showDirection() {
+        if (destination > floor) {
+            setDirection(Pfd.Direction.UP);
+        } else if (destination < floor) {
+            setDirection(Pfd.Direction.DOWN);
+        } else {
+            setDirection(Pfd.Direction.NONE);
+        }
+    }
+
+    private void showMessage() {
+        if (poweredOff) {
+            setMessage(Pfd.Message.OFF);
+        } else if (fire) {
+            setMessage(Pfd.Message.FIRE);
+        } else if (overloaded) {
+            setMessage(Pfd.Message.OVERLOAD);
+        } else if (key == Pfd.KeyPosition.MANUAL) {
+            setMessage(Pfd.Message.MANUAL);
+        } else {
+            setMessage(Pfd.Message.NONE);
         }
     }
 
@@ -217,6 +259,7 @@ public class CabinPanel extends VBox {
             key = key == Pfd.KeyPosition.NORMAL ? Pfd.KeyPosition.MANUAL : Pfd.KeyPosition.NORMAL;
             keySlot.setRotate(key == Pfd.KeyPosition.NORMAL ? -KEY_ANGLE : KEY_ANGLE);
             keySwitchMode(key);
+            showMessage();
         });
         return keySwitch;
     }
