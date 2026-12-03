@@ -138,7 +138,7 @@
         "Run CommandCenter (Network)",
         "Run ControlCenter",
         "Run ElevatorController",
-        "Run ElevatorMotion",
+        "Run ElevatorMotion GUI (Elevator 1)",
         "Run Door",
         "Run Panels"
       ],
